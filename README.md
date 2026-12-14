@@ -41,6 +41,7 @@
 
 - [设计文档 v1.3（中文）](docs/design-v1.3.zh.md)：功能、安全与防滥用、隐私、技术架构、费用、路线图、待解决的问题。
 - [开放哨声协议草案（中英）](docs/protocol-draft.md)
+- [常见问题（中文）](docs/faq.zh.md)：和 911 的区别、响应者安全、防谎报、隐私和录像、费用、怎么参与。
 
 ### 怎么参与
 
@@ -95,6 +96,7 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 - [Design document v1.3 (Chinese)](docs/design-v1.3.zh.md): features, safety and abuse prevention, privacy, architecture, costs, roadmap, open questions. An English translation is welcome.
 - [Open Whistle Protocol draft (Chinese and English)](docs/protocol-draft.md)
+- [FAQ (Chinese)](docs/faq.zh.md): how it differs from 911, responder safety, false alarms, privacy and video, costs, how to help. An English translation is welcome.
 
 ### Get involved
 
