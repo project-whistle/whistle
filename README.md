@@ -11,7 +11,7 @@
 
 ### 这是什么
 
-当你在人少的地方感到人身安全受到威胁时，按下哨声，手机会响起哨声，同时通知 2 英里内愿意帮忙的普通人赶来，到场作证。
+当你在人少的地方感到人身安全受到威胁，或者看到别人正受到威胁时，按下哨声，手机会响起哨声，同时通知附近开着哨声通知的普通人赶来（从半英里起，响应的人不够就逐步扩大，最远 5 英里），到场作证。
 
 哨声不是报警 app，**也不替代 911**。它要的是人：来的人越多，越安全。很多伤害只敢在没人看见的地方发生，哨声的作用就是让旁观者出现。情况紧急时，请同时用手机自带的紧急呼叫报警。
 
@@ -23,7 +23,7 @@
 
 ### 怎么运作
 
-- **求救者：**按下按钮，3 秒倒计时后，手机响哨、通知附近的人、录音录像并边录边传到云端，语音播报“x 个人已响应，正在过来途中”。两个级别：“需要帮助”和“快来救我”。关闭要输密码，还可以设一个假解除密码。
+- **吹哨人（受到威胁的当事人，或看到这一幕的旁观者）：**按下按钮，3 秒倒计时后，手机响哨、通知附近的人、录音录像并边录边传到云端，语音播报“x 个人已响应，正在过来途中”。两个级别：“需要帮助”和“快来救我”。关闭要输密码，还可以设一个假解除密码。
 - **响应者：**收到哨声，只需要点“我可能会去”。点了之后才看到精确位置。去不去、什么时候靠近，自己判断。响应者的角色是到场、被看见、必要时录像作证，不需要动手。
 
 ### 项目原则
@@ -39,7 +39,7 @@
 
 ### 文档
 
-- [设计文档 v1.2（中文）](docs/design-v1.2.zh.md)：功能、安全与防滥用、隐私、技术架构、费用、路线图、待解决的问题。
+- [设计文档 v1.3（中文）](docs/design-v1.3.zh.md)：功能、安全与防滥用、隐私、技术架构、费用、路线图、待解决的问题。
 - [开放哨声协议草案（中英）](docs/protocol-draft.md)
 
 ### 怎么参与
@@ -65,7 +65,7 @@
 
 ### What it is
 
-When you feel physically unsafe in a place with few people around, you press the whistle. Your phone sounds a loud whistle and alerts ordinary people within 2 miles who have signed up to help, so they can come and witness.
+When you feel physically unsafe in a place with few people around, or see someone else in danger, you press the whistle. Your phone sounds a loud whistle and alerts ordinary people nearby who have whistle alerts turned on (starting within half a mile and widening, up to 5 miles, until enough people respond), so they can come and witness.
 
 Whistle is not a police-reporting app and **does not replace 911**. What it brings is people: the more who show up, the safer everyone is. Much harm happens only where no one is watching; Whistle makes bystanders appear. In an emergency, call 911 with your phone's built-in emergency feature as well.
 
@@ -77,7 +77,7 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 ### How it works
 
-- **Person in danger:** press the button; after a 3-second countdown the phone sounds the whistle, alerts people nearby, records audio and video while uploading to the cloud, and announces "x people have responded and are on the way". Two levels: "Need help" and "Help now". Turning it off requires a passcode, and you can set a decoy passcode that only appears to turn it off.
+- **Whistler (the person in danger, or a bystander who sees it):** press the button; after a 3-second countdown the phone sounds the whistle, alerts people nearby, records audio and video while uploading to the cloud, and announces "x people have responded and are on the way". Two levels: "Need help" and "Help now". Turning it off requires a passcode, and you can set a decoy passcode that only appears to turn it off.
 - **Responder:** when a whistle comes in, tap "I might go". Only then do you see the exact location. You decide whether and when to approach. A responder's role is to show up, be seen, and record from a safe distance if needed, never to fight.
 
 ### Principles
@@ -93,7 +93,7 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 ### Documents
 
-- [Design document v1.2 (Chinese)](docs/design-v1.2.zh.md): features, safety and abuse prevention, privacy, architecture, costs, roadmap, open questions. An English translation is welcome.
+- [Design document v1.3 (Chinese)](docs/design-v1.3.zh.md): features, safety and abuse prevention, privacy, architecture, costs, roadmap, open questions. An English translation is welcome.
 - [Open Whistle Protocol draft (Chinese and English)](docs/protocol-draft.md)
 
 ### Get involved
