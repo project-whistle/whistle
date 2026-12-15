@@ -1,6 +1,6 @@
 # 哨声常见问题
 
-> 按[设计文档 v1.3](design-v1.3.zh.md)整理，只写已经定下来的内容；还没定的写“还在讨论”。文档内容采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.zh-hans) 许可。英文版待翻译，欢迎贡献。
+> 按[设计文档](design-v1.4.zh.md) v1.3 版整理，只写已经定下来的内容；还没定的写“还在讨论”。文档内容采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.zh-hans) 许可。英文版待翻译，欢迎贡献。
 
 更新于 2026-12-14
 

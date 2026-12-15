@@ -25,6 +25,8 @@
 
 - **吹哨人（受到威胁的当事人，或看到这一幕的旁观者）：**按下按钮，3 秒倒计时后，手机响哨、通知附近的人、录音录像并边录边传到云端，语音播报“x 个人已响应，正在过来途中”。两个级别：“需要帮助”和“快来救我”。关闭要输密码，还可以设一个假解除密码。
 - **响应者：**收到哨声，只需要点“我可能会去”。点了之后才看到精确位置。去不去、什么时候靠近，自己判断。响应者的角色是到场、被看见、必要时录像作证，不需要动手。
+- **好友：**可以发邀请链接加好友。吹哨时可以选：直接通知范围内的好友（好友能看到具体地址）、逐步通知附近的人，或者两种一起用。
+- **危险地段查询：**在社区页按街区格子和时段查过去的哨声次数。次数太少不显示，不按人群分，不给街区打危险等级。
 
 ### 项目原则
 
@@ -39,7 +41,7 @@
 
 ### 文档
 
-- [设计文档 v1.3（中文）](docs/design-v1.3.zh.md)：功能、安全与防滥用、隐私、技术架构、费用、路线图、待解决的问题。
+- [设计文档 v1.4（中文）](docs/design-v1.4.zh.md)：功能、安全与防滥用、隐私、技术架构、费用、路线图、待解决的问题。
 - [开放哨声协议草案（中英）](docs/protocol-draft.md)
 - [常见问题（中文）](docs/faq.zh.md)：和 911 的区别、响应者安全、防谎报、隐私和录像、费用、怎么参与。
 
@@ -80,6 +82,8 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 - **Whistler (the person in danger, or a bystander who sees it):** press the button; after a 3-second countdown the phone sounds the whistle, alerts people nearby, records audio and video while uploading to the cloud, and announces "x people have responded and are on the way". Two levels: "Need help" and "Help now". Turning it off requires a passcode, and you can set a decoy passcode that only appears to turn it off.
 - **Responder:** when a whistle comes in, tap "I might go". Only then do you see the exact location. You decide whether and when to approach. A responder's role is to show up, be seen, and record from a safe distance if needed, never to fight.
+- **Friends:** add friends with an invite link. When you whistle, you choose: alert your friends within a set distance right away (friends see the exact address), widen gradually to people nearby, or both.
+- **Area lookup:** on the community tab, see how many whistles happened in each block-sized square and time of day. Small counts are hidden, nothing is broken down by group of people, and no area gets a danger rating.
 
 ### Principles
 
@@ -94,7 +98,7 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 ### Documents
 
-- [Design document v1.3 (Chinese)](docs/design-v1.3.zh.md): features, safety and abuse prevention, privacy, architecture, costs, roadmap, open questions. An English translation is welcome.
+- [Design document v1.4 (Chinese)](docs/design-v1.4.zh.md): features, safety and abuse prevention, privacy, architecture, costs, roadmap, open questions. An English translation is welcome.
 - [Open Whistle Protocol draft (Chinese and English)](docs/protocol-draft.md)
 - [FAQ (Chinese)](docs/faq.zh.md): how it differs from 911, responder safety, false alarms, privacy and video, costs, how to help. An English translation is welcome.
 
