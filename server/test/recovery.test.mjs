@@ -47,3 +47,16 @@ test('synthetic logical backup restores verified media and pending outbox in ind
  await dst.run(s=>{s.parts.p.state='purged';delete s.parts.p.bytes});
  assert.equal(await src.run(s=>s.parts.p.state),'verified');
 });
+test('same-key replay does not renew revoked device/presence or bypass friend block',async t=>{
+ const store=await Store.open();t.after(()=>store.close());const c=new Core(store);await c.seed(2);
+ const h=(n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);
+ const d=randomUUID(),k=randomUUID(),b={platform:'mock',push_token:'only-mock',alerts_enabled:true};
+ const first=await h(1,'PUT','/me/devices/'+d,b,k);assert.deepEqual((await h(1,'PUT','/me/devices/'+d,b,k)).data,first.data);
+ const presenceKey=randomUUID(),p={device_id:d,cell_id:grid(0,0)};const old=await h(1,'PUT','/me/presence',p,presenceKey);assert.deepEqual((await h(1,'PUT','/me/presence',p,presenceKey)).data,old.data);
+ await h(1,'DELETE','/me/devices/'+d);
+ await assert.rejects(h(1,'PUT','/me/devices/'+d,b,k),{code:'STALE_REQUEST'});await assert.rejects(h(1,'PUT','/me/presence',p,presenceKey),{code:'STALE_REQUEST'});
+ const inv=(await h(1,'POST','/friends/invites')).data,reqKey=randomUUID(),request={invite_code:inv.invite_code};
+ const r=(await h(2,'POST','/friends/requests',request,reqKey)).data;
+ await h(1,'POST','/friends/requests/'+r.request_id+'/decision',{decision:'accept'});assert.equal((await h(2,'POST','/friends/requests',request,reqKey)).data.status,'accepted');
+ await h(1,'PATCH','/friends/'+fixtureId(2),{blocked:true});await assert.rejects(h(2,'POST','/friends/requests',request,reqKey),{code:'NOT_FOUND'});
+});
