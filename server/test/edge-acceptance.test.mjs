@@ -50,3 +50,34 @@ test('PIN attempts shared across keys; real close clears live location after rac
  assert.equal(await store.run(s=>Object.keys(s.locations).length),0);
  assert.equal(await store.run(s=>s.events[e.id].status),'ended');
 });
+
+test('in-flight stale provider result cannot revoke rotated registration or its new presence',async t=>{
+ const {h,c,store,event}=await setup(t,2),d=randomUUID();let release,started;
+ const entered=new Promise(r=>started=r);
+ c.provider=async()=>{started();return new Promise(r=>release=r)};
+ await h(2,'PUT','/me/devices/'+d,{platform:'mock',push_token:'old-synthetic-token',alerts_enabled:true});
+ await h(2,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)});
+ const e=await event(),[claim]=await c.claimJobs();assert.ok(claim);
+ const pending=c.dispatchClaim(claim);
+ await entered;
+ await h(2,'PUT','/me/devices/'+d,{platform:'mock',push_token:'new-synthetic-token',alerts_enabled:true});
+ await h(2,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)});
+ release('invalid_token');await pending;
+ assert.equal(await store.run(s=>s.devices[d].revoked),false);
+ assert.equal((await h(2,'GET','/community/nearby')).data.available,true);
+ assert.equal((await h(1,'GET','/events/'+e.id)).data.notification_state,'unconfirmed');
+ assert.equal(await store.run(s=>s.outbox[claim.id].state),'cancelled');
+});
+
+test('queued notification for obsolete registration cannot send after disabling and re-enabling device',async t=>{
+ const {h,c,store,event}=await setup(t,2),d=randomUUID();let calls=0;
+ c.provider=async()=>{calls++;return 'accepted'};
+ const register=enabled=>h(2,'PUT','/me/devices/'+d,{platform:'mock',push_token:'synthetic-token',alerts_enabled:enabled});
+ await register(true);await h(2,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)});
+ const e=await event();
+ await register(false);await register(true);await h(2,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)});
+ await c.tick();
+ assert.equal(calls,0);
+ assert.equal((await h(1,'GET','/events/'+e.id)).data.notification_state,'unconfirmed');
+ assert.equal(await store.run(s=>Object.values(s.outbox)[0].state),'cancelled');
+});
