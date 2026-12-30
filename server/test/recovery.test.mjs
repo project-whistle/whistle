@@ -34,7 +34,7 @@ test('cursor binding, expiry, concurrent claim, crash recovery, grant revoke, qu
   await assert.rejects(h(2,'GET','/exports/'+x+'/content',{},undefined,{session:sess}),{code:'NOT_FOUND'});
   const m=(await h(1,'POST','/events/'+e.id+'/media',{kind:'audio'})).data.session_id;
   await assert.rejects(h(1,'POST','/media/'+m+'/parts',{seq:1,size_bytes:9,sha256:'a'.repeat(64),mime_type:'audio/wav'}),{code:'STORAGE_UNAVAILABLE'});
-  now+=49*3600000;await c.claimJobs();assert.equal(await store.run(s=>Object.keys(s.idem).length),0);
+  now+=49*3600000;await c.claimJobs();assert.equal(await store.run(s=>Object.keys(s.idem).length),1); // active event creation receipt survives
  });
 });
 test('synthetic logical backup restores verified media and pending outbox in independent DB',async t=>{

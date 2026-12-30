@@ -82,7 +82,7 @@ test('synthetic HTTP lifecycle, isolation, concurrency, scheduler and media',asy
  });
 });
 test('disk restart, idempotent migration and rollback',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'whistle-db-'));try{let db=await Store.open(dir);await db.run(s=>{s.accounts.test={id:'test'};s.events.test={owner:'test',status:'active'};s.outbox.test={state:'queued'};s.holds.test={active:true}});await assert.rejects(db.run(s=>{s.events.other={owner:'test',status:'active'}}));assert.equal(await db.run(s=>Object.keys(s.events).length),1);await db.close();db=await Store.open(dir);assert.equal(await db.run(s=>s.outbox.test.state),'queued');assert.equal(await db.run(s=>s.holds.test.active),true);await db.close()}finally{await rm(dir,{recursive:true,force:true})}
+ const dir=await mkdtemp(join(tmpdir(),'whistle-db-'));try{let db=await Store.open(dir);const owner=fixtureId(1),id=randomUUID(),other=randomUUID(),event={id,owner,status:'active',level:'need_help',mode:'B',friendRadius:5,started:1,revision:1,radius:5};await db.run(s=>{s.accounts[owner]={id:owner};s.events[id]=event;s.outbox.test={state:'queued'};s.holds.test={active:true}});await assert.rejects(db.run(s=>{s.events[other]={...event,id:other}}));assert.equal(await db.run(s=>Object.keys(s.events).length),1);await db.close();db=await Store.open(dir);assert.equal(await db.run(s=>s.outbox.test.state),'queued');assert.equal(await db.run(s=>s.holds.test.active),true);await db.close()}finally{await rm(dir,{recursive:true,force:true})}
 });
 test('A/AB routes, no location, invite revocation, expansion and failure modes',async t=>{
  let now=Date.parse('2026-12-30T19:00:00Z'),mode='429';

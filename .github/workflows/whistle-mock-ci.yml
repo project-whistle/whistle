@@ -16,6 +16,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: synthetic-ci-only
           POSTGRES_DB: whistle_mock
+        ports: ['5432/tcp']
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
@@ -31,3 +32,16 @@ jobs:
         env:
           PG_ID: ${{ job.services.postgres.id }}
         run: bash test/postgres-ci.sh
+
+      - name: Application against separate PostgreSQL connections with restricted login
+        working-directory: server
+        env:
+          WHISTLE_CI_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts pg@8.16.3
+          node --test test/postgres-integration.ci.mjs
+      - name: Disposable PostgreSQL backup and restore (including budget and ACL)
+        working-directory: server
+        env:
+          PG_ID: ${{ job.services.postgres.id }}
+        run: bash test/postgres-backup-ci.sh
