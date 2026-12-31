@@ -1,0 +1,24 @@
+appId: dev.whistle.prototype
+name: Cancel, call for help, wrong PIN, real PIN, reopen
+---
+- runFlow: steps/fresh.yaml
+# Cancelling needs no PIN.
+- tapOn: { id: call-help_now }
+- tapOn: { id: cancel-countdown }
+- assertVisible: { id: call-need_help }
+# A real press.
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- extendedWaitUntil: { visible: 4 人响应, timeout: 40000 }
+- tapOn: { id: close-help }
+- runFlow: { file: steps/pin.yaml, env: { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 } }
+- assertVisible: 密码不对，再试一次
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- assertVisible: { id: call-need_help }
+- tapOn: { id: sim-banner }
+- assertVisible: { id: truth-quiet }
+- tapOn: { id: dev-close }
+- stopApp
+- launchApp
+- assertVisible: { id: call-need_help }
+- assertNotVisible: { id: active }

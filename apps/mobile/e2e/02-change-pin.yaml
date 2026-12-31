@@ -1,0 +1,32 @@
+appId: dev.whistle.prototype
+name: Change the PIN, then close a call with the new one
+---
+- runFlow: steps/fresh.yaml
+# A wrong current PIN changes nothing.
+- tapOn: { id: tab-settings }
+- tapOn: { id: change-pin }
+- runFlow: { file: steps/pin.yaml, env: { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 } }
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- assertVisible: 现在的解除密码不对。
+- tapOn: { id: change-pin-done }
+# The right one does.
+- tapOn: { id: change-pin }
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- assertVisible: 输入新的解除密码
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- assertVisible: 密码已更新
+- tapOn: { id: change-pin-done }
+- tapOn: { id: tab-whistle }
+- tapOn: { id: call-help_now }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+# Reopening the app during a call goes straight back to it.
+- stopApp
+- launchApp
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- tapOn: { id: close-help }
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- assertVisible: { id: call-need_help }
+- tapOn: { id: sim-banner }
+- assertVisible: { id: truth-quiet }

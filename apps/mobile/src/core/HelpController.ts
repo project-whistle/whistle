@@ -1,0 +1,296 @@
+import type { LocationAdapter, SirenAdapter } from '../adapters/types';
+import { ApiError, type WhistleApi } from '../api/WhistleApi';
+import type { CreateEvent, Level, NotifySettings, OwnEvent } from '../domain/types';
+import { wait, type Clock } from './clock';
+import { idle, reduceHelp, type HelpAction, type HelpState, type PinError, type Problem } from './helpState';
+
+export const timing = {
+  countdownMs: 3_000,
+  /** A countdown that ends much later than planned (phone was asleep) needs a fresh press. */
+  countdownGraceMs: 10_000,
+  /** The backend refuses requests older than this. */
+  createMaxAgeMs: 120_000,
+  locationWaitMs: 2_000,
+  pollMs: 3_000,
+  pollMaxMs: 15_000,
+  locationMs: 15_000,
+  retryMs: [1_000, 2_000, 4_000, 5_000],
+  quietRetryMs: [2_000, 5_000, 15_000, 30_000],
+  pinRetries: 2,
+};
+
+type Deps = {
+  api: WhistleApi;
+  clock: Clock;
+  location: LocationAdapter;
+  siren: SirenAdapter;
+  newId: () => string;
+};
+
+const at = (delays: number[], index: number) => delays[Math.min(index, delays.length - 1)]!;
+
+/** Runs the help flow. It has no UI or platform imports. */
+export class HelpController {
+  private state: HelpState = idle;
+  private listeners = new Set<() => void>();
+  private settings: NotifySettings = { mode: 'B', friend_radius_mi: 5, silent: false };
+  private stopCountdown: (() => void) | null = null;
+  private stopPoll: (() => void) | null = null;
+  private stopLocation: (() => void) | null = null;
+  private pollFailures = 0;
+  private locationSeq = 0;
+  private foreground = true;
+  private disposed = false;
+
+  constructor(private readonly deps: Deps) {}
+
+  getState = (): HelpState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** The main screen does not wait for this: its buttons work right away. */
+  start(): void {
+    this.deps.api.getSettings().then(
+      (settings) => (this.settings = settings),
+      () => undefined,
+    );
+    void this.findRunningEvent();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stopCountdown?.();
+    this.stopPoll?.();
+    this.stopLocation?.();
+    this.deps.siren.stop();
+    this.listeners.clear();
+  }
+
+  setForeground(foreground: boolean): void {
+    if (foreground === this.foreground) return;
+    this.foreground = foreground;
+    this.stopPoll?.();
+    if (!foreground) return;
+    if (this.state.phase === 'active') this.poll();
+    else if (this.state.phase === 'idle') void this.findRunningEvent();
+  }
+
+  // Asking for help
+
+  press(level: Level): void {
+    if (this.state.phase !== 'idle') return;
+    const { clock } = this.deps;
+    const endsAt = clock.now() + timing.countdownMs;
+    this.dispatch({ type: 'pressed', level, endsAt });
+    this.stopCountdown = clock.after(timing.countdownMs, () => {
+      if (clock.now() - endsAt > timing.countdownGraceMs) {
+        this.dispatch({ type: 'submit_failed', reason: 'expired' });
+        return;
+      }
+      this.dispatch({ type: 'countdown_finished' });
+      void this.submit(level, false);
+    });
+  }
+
+  cancel(): void {
+    this.stopCountdown?.();
+    this.dispatch({ type: 'cancelled' });
+  }
+
+  retry(): void {
+    if (this.state.phase !== 'failed') return;
+    const { level } = this.state;
+    this.dispatch({ type: 'submit_again' });
+    void this.submit(level, true);
+  }
+
+  dismissFailure(): void {
+    this.dispatch({ type: 'failure_dismissed' });
+  }
+
+  /**
+   * `lookFirst` asks for a running event before creating one. After an unclear result there may
+   * already be one, and then the app connects to it and creates nothing.
+   */
+  private async submit(level: Level, lookFirst: boolean): Promise<void> {
+    const { api, clock, newId } = this.deps;
+    const startedAt = clock.now();
+    const key = newId();
+    const body: CreateEvent = {
+      level,
+      mode: this.settings.mode,
+      friend_radius_mi: this.settings.friend_radius_mi,
+      silent: this.settings.silent,
+      device_created_at: new Date(startedAt).toISOString(),
+      location: await this.currentLocation(),
+    };
+    let look = lookFirst;
+
+    for (let attempt = 0; !this.disposed; attempt++) {
+      try {
+        if (look) {
+          const running = await api.getActiveEvent();
+          if (running) return this.attach(running);
+          look = false;
+        }
+        return this.attach(await api.createEvent(body, key));
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (error.code === 'ACTIVE_EVENT_EXISTS') {
+          look = true;
+          continue;
+        }
+        if (!error.outcomeUnknown) {
+          const expired = error.code === 'STALE_REQUEST' || error.code === 'STALE_LOCATION';
+          this.dispatch({ type: 'submit_failed', reason: expired ? 'expired' : 'rejected' });
+          return;
+        }
+        this.dispatch({ type: 'submit_problem', problem: problemOf(error) });
+        const delay = error.retryAfterS !== null ? error.retryAfterS * 1000 : at(timing.retryMs, attempt);
+        if (clock.now() + delay - startedAt >= timing.createMaxAgeMs) {
+          this.dispatch({ type: 'submit_failed', reason: 'unknown' });
+          return;
+        }
+        await wait(clock, delay);
+      }
+    }
+  }
+
+  private attach(event: OwnEvent): void {
+    if (this.disposed) return;
+    this.dispatch({ type: 'attached', event, at: this.deps.clock.now() });
+    if (this.state.phase !== 'active') return;
+    this.pollFailures = 0;
+    this.poll();
+    this.sendLocations(event.id);
+  }
+
+  private async findRunningEvent(): Promise<void> {
+    for (let attempt = 0; !this.disposed && this.state.phase === 'idle'; attempt++) {
+      try {
+        const event = await this.deps.api.getActiveEvent();
+        // Someone may have pressed a button while this was on its way.
+        if (event && this.state.phase === 'idle') this.attach(event);
+        return;
+      } catch {
+        await wait(this.deps.clock, at(timing.quietRetryMs, attempt));
+      }
+    }
+  }
+
+  // Following a running event
+
+  private poll(): void {
+    this.stopPoll?.();
+    if (!this.foreground || this.disposed || this.state.phase !== 'active') return;
+    const delay = Math.min(timing.pollMs * 2 ** this.pollFailures, timing.pollMaxMs);
+    this.stopPoll = this.deps.clock.after(delay, () => void this.sync());
+  }
+
+  private async sync(): Promise<void> {
+    if (this.state.phase !== 'active') return;
+    const { id } = this.state.event;
+    try {
+      const event = await this.deps.api.getEvent(id);
+      this.pollFailures = 0;
+      this.dispatch({ type: 'synced', event, at: this.deps.clock.now() });
+    } catch {
+      this.pollFailures++;
+      this.dispatch({ type: 'sync_lost' });
+    }
+    this.poll();
+  }
+
+  private sendLocations(eventId: string): void {
+    const running = () => !this.disposed && this.state.phase === 'active' && this.state.event.id === eventId;
+    this.stopLocation?.();
+    this.stopLocation = this.deps.clock.after(timing.locationMs, async () => {
+      if (!running()) return;
+      const location = await this.currentLocation();
+      if (location && running()) {
+        // Whole seconds keep growing across restarts, so an old seq is never reused.
+        this.locationSeq = Math.max(this.locationSeq + 1, Math.floor(this.deps.clock.now() / 1000));
+        await this.deps.api
+          .updateLocation(eventId, this.locationSeq, location, this.deps.newId())
+          .catch(() => undefined);
+      }
+      if (running()) this.sendLocations(eventId);
+    });
+  }
+
+  private currentLocation() {
+    const { clock, location } = this.deps;
+    return Promise.race([location.current().catch(() => null), wait(clock, timing.locationWaitMs).then(() => null)]);
+  }
+
+  // Closing
+
+  openDisarm = () => this.dispatch({ type: 'disarm_opened' });
+  dismissDisarm = () => this.dispatch({ type: 'disarm_dismissed' });
+
+  async submitPin(pin: string): Promise<void> {
+    if (this.state.phase !== 'active' || this.state.disarm.step !== 'entering') return;
+    const { id } = this.state.event;
+    this.dispatch({ type: 'pin_submitted' });
+    const error = await this.disarm(id, pin);
+    if (this.disposed) return;
+    this.dispatch(error ? { type: 'pin_refused', error } : { type: 'pin_accepted' });
+  }
+
+  /** null means the event has ended. */
+  private async disarm(id: string, pin: string): Promise<PinError | null> {
+    const key = this.deps.newId();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.deps.api.disarm(id, pin, key);
+        return null;
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (error.code === 'EVENT_ENDED' || error.status === 404) return null;
+        if (!error.outcomeUnknown || error.status === 429 || attempt >= timing.pinRetries) return pinError(error);
+        await wait(this.deps.clock, at(timing.retryMs, attempt));
+      }
+    }
+  }
+
+  /** `current` is left out only when no PIN has been set yet. null means saved. */
+  async savePin(pin: string, current?: string): Promise<PinError | null> {
+    try {
+      await this.deps.api.setPin(
+        current === undefined ? { pin } : { current_pin: current, pin },
+        this.deps.newId(),
+      );
+      return null;
+    } catch (error) {
+      if (error instanceof ApiError) return pinError(error);
+      throw error;
+    }
+  }
+
+  private dispatch(action: HelpAction): void {
+    const before = this.state;
+    this.state = reduceHelp(before, action);
+    if (this.state === before) return;
+    if (this.state.phase === 'active' && before.phase !== 'active') {
+      if (!this.settings.silent) {
+        this.deps.siren.start(this.state.event.level === 'help_now' ? 'continuous' : 'intermittent');
+      }
+    } else if (before.phase === 'active' && this.state.phase !== 'active') {
+      this.deps.siren.stop();
+    }
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+function problemOf(error: ApiError): Problem {
+  if (error.status === 429) return 'busy';
+  return error.kind === 'http' ? 'unavailable' : error.kind;
+}
+
+function pinError(error: ApiError): PinError {
+  if (error.status === 429) return 'too_many';
+  return error.status === 403 ? 'wrong' : 'unconfirmed';
+}

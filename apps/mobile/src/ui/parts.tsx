@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  AccessibilityInfo,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type TextProps,
+} from 'react-native';
+import { Icon, type IconName } from './Icon';
+import { color, radius, space, touch } from './theme';
+
+type Kind = 'title' | 'heading' | 'body' | 'note';
+
+export function Txt({ kind = 'body', center, style, ...props }: TextProps & { kind?: Kind; center?: boolean }) {
+  return (
+    <Text
+      accessibilityRole={kind === 'title' ? 'header' : undefined}
+      maxFontSizeMultiplier={kind === 'title' ? 1.4 : undefined}
+      style={[styles[kind], center && styles.centerText, style]}
+      {...props}
+    />
+  );
+}
+
+export function Button({
+  label,
+  onPress,
+  look = 'main',
+  disabled,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  look?: 'main' | 'quiet';
+  disabled?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: look === 'main' ? color.text : color.key },
+        (pressed || disabled) && styles.faded,
+      ]}
+    >
+      <Text
+        maxFontSizeMultiplier={1.5}
+        style={[styles.buttonText, { color: look === 'main' ? color.night : color.text }]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Scrolls when large text needs it. `footer` stays at the thumb. */
+export function Page({ children, footer, centered }: { children: ReactNode; footer?: ReactNode; centered?: boolean }) {
+  return (
+    <View style={styles.page}>
+      <ScrollView
+        contentContainerStyle={[styles.pageContent, centered && styles.pageCentered]}
+        alwaysBounceVertical={false}
+      >
+        {children}
+      </ScrollView>
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </View>
+  );
+}
+
+export const Panel = ({ children }: { children: ReactNode }) => <View style={styles.panel}>{children}</View>;
+
+/** One line in a panel: a round icon, a text and maybe a smaller second line. */
+export function Row({
+  icon,
+  text,
+  note,
+  dim,
+  strong,
+  end,
+}: {
+  icon: IconName;
+  text: string;
+  note?: string;
+  /** Not confirmed yet, or not real. */
+  dim?: boolean;
+  strong?: boolean;
+  end?: ReactNode;
+}) {
+  return (
+    <View style={styles.row} accessible={!end}>
+      <Badge icon={icon} dim={dim} />
+      <View style={styles.rowText}>
+        <Txt style={[dim && { color: color.dim }, strong && styles.strong]}>{text}</Txt>
+        {note ? <Txt kind="note">{note}</Txt> : null}
+      </View>
+      {end}
+    </View>
+  );
+}
+
+export function Badge({ icon, dim, size = 40 }: { icon: IconName; dim?: boolean; size?: number }) {
+  return (
+    <View style={[styles.badge, { width: size, height: size, borderRadius: size / 2 }]}>
+      <Icon name={icon} size={size * 0.52} tint={dim ? color.dim : color.text} />
+    </View>
+  );
+}
+
+export function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => listener.remove();
+  }, []);
+  return reduced;
+}
+
+/** A panel line that opens another page. */
+export function LinkRow({ onPress, testID, ...row }: { icon: IconName; text: string; note?: string; onPress: () => void; testID: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [styles.link, pressed && styles.faded]}
+    >
+      <Row {...row} strong end={<Icon name="next" size={20} tint={color.dim} />} />
+    </Pressable>
+  );
+}
+
+/** Reads a change aloud for VoiceOver and TalkBack. */
+export function useAnnounce(message: string) {
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (last.current === message) return;
+    last.current = message;
+    AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+}
+
+export function useLandscape() {
+  const { width, height } = useWindowDimensions();
+  return width > height;
+}
+
+const styles = StyleSheet.create({
+  title: { color: color.text, fontSize: 28, lineHeight: 37, fontWeight: '600' },
+  heading: { color: color.text, fontSize: 18, lineHeight: 25, fontWeight: '600' },
+  body: { color: color.text, fontSize: 16, lineHeight: 24 },
+  note: { color: color.dim, fontSize: 14, lineHeight: 21 },
+  centerText: { textAlign: 'center' },
+  strong: { fontWeight: '600' },
+  button: {
+    minHeight: touch,
+    borderRadius: touch / 2,
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  faded: { opacity: 0.6 },
+  page: { flex: 1 },
+  pageContent: {
+    flexGrow: 1,
+    padding: space.l,
+    gap: space.m,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  pageCentered: { alignItems: 'center', justifyContent: 'center' },
+  footer: {
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
+    gap: 12,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  panel: { backgroundColor: color.panel, borderRadius: radius, padding: space.m, gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  rowText: { flex: 1 },
+  link: { minHeight: touch, justifyContent: 'center' },
+  badge: { backgroundColor: color.key, alignItems: 'center', justifyContent: 'center' },
+});
