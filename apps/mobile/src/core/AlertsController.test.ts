@@ -91,8 +91,7 @@ describe('a call from a stranger', () => {
     const device = await alerted();
     await device.settle(device.services.alerts.respond(null));
     device.services.alerts.startNavigation();
-    device.services.alerts.setForeground(false);
-    device.help.setForeground(false);
+    device.services.setForeground(false);
     await device.clock.advance(5_000);
     const before = device.requests.length;
     await device.clock.advance(120_000);

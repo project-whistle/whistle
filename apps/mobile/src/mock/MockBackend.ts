@@ -1,6 +1,7 @@
 import type { KeyValueStore } from '../adapters/types';
 import type { HttpRequest, HttpResponse, Transport } from '../api/transport';
 import { wait, type Clock } from '../core/clock';
+import type { DevBackend } from '../dev/DevBackend';
 import type { Approach, CreateEvent, FriendChange, Level, Mode, PinChange, Settings } from '../domain/types';
 import {
   alertPosition,
@@ -24,17 +25,14 @@ type StoredEvent = {
   /** Friends who were notified. */
   friends: number;
 };
-/** A call that this phone made, for the recordings page. */
-export type PastCall = { id: string; level: Level; startedAt: number; endedAt: number | null };
 
 type Data = {
   pin: string | null;
   event: StoredEvent | null;
-  settings: Settings;
+  settings: Omit<Settings, 'has_disarm'>;
   friends: StoredFriend[];
   requests: StoredRequest[];
   invites: { code: string; at: number }[];
-  history: PastCall[];
 };
 
 const STORE_KEY = 'mock_backend_2';
@@ -50,7 +48,6 @@ const empty = (): Data => ({
   friends: [],
   requests: [],
   invites: [],
-  history: [],
 });
 
 /**
@@ -60,11 +57,12 @@ const empty = (): Data => ({
  * be tried out. It keeps no coordinates of this phone. The PIN it stores is a test value that the
  * app itself never keeps.
  */
-export class MockBackend implements Transport {
+export class MockBackend implements Transport, DevBackend {
   private data = empty();
   private loaded: Promise<void> | null = null;
   private wrongPins: number[] = [];
   private alerts: StoredAlert[] = [];
+  private presentUntil = 0;
 
   constructor(
     private readonly clock: Clock,
@@ -73,7 +71,7 @@ export class MockBackend implements Transport {
     private readonly newId: () => string,
   ) {}
 
-  // For the developer panel and the simulated recordings
+  // For the developer panel
 
   async truth(): Promise<{ running: boolean; responders: number; alerts: number }> {
     await this.load();
@@ -83,13 +81,6 @@ export class MockBackend implements Transport {
       responders: event ? this.progress(event).responders : 0,
       alerts: this.alerts.filter((alert) => !alert.ended).length,
     };
-  }
-
-  async calls(): Promise<PastCall[]> {
-    await this.load();
-    const { event, history } = this.data;
-    const running = event ? [{ id: event.id, level: event.level, startedAt: event.startedAt, endedAt: null }] : [];
-    return [...running, ...history];
   }
 
   /** Someone nearby calls for help. For a friend, a test friend is added when there is none. */
@@ -112,7 +103,7 @@ export class MockBackend implements Transport {
     });
   }
 
-  endAlerts(): void {
+  async endAlerts(): Promise<void> {
     this.alerts.forEach((alert) => (alert.ended = true));
   }
 
@@ -127,6 +118,7 @@ export class MockBackend implements Transport {
     this.loaded = Promise.resolve();
     this.wrongPins = [];
     this.alerts = [];
+    this.presentUntil = 0;
     await this.store.remove(STORE_KEY);
   }
 
@@ -141,7 +133,7 @@ export class MockBackend implements Transport {
 
     switch (`${method} ${path}`) {
       case 'GET /me':
-        return ok({ settings: { ...this.data.settings } });
+        return ok({ settings: this.settingsView() });
       case 'PATCH /me/settings':
         return this.changeSettings(request.body as { expected_version: number } & Partial<Settings>);
       case 'PUT /me/disarm':
@@ -152,9 +144,16 @@ export class MockBackend implements Transport {
         return this.create(request.body as CreateEvent, idempotencyKey!);
       case 'GET /alerts':
         return ok(page(this.alerts.filter((a) => !a.ended && this.mayRead(a)).map((a) => this.alertView(a))));
+      case 'PUT /me/presence':
+        this.presentUntil = this.clock.now() + 60_000;
+        return ok({ expires_at: new Date(this.presentUntil).toISOString() });
+      case 'DELETE /me/presence':
+        this.presentUntil = 0;
+        return ok({ removed: true });
       case 'GET /community/nearby':
         return ok(this.nearby());
     }
+    if (method === 'PUT' && path.startsWith('/me/devices/')) return ok({ alerts_enabled: true });
     if (path.startsWith('/friends')) return this.friendsApi(method, path, request.body);
     if (path.startsWith('/events/')) return this.eventApi(method, path, request.body);
     return fail(404, 'NOT_FOUND');
@@ -190,11 +189,13 @@ export class MockBackend implements Transport {
     if (radius !== undefined && !(radius >= 0.5 && radius <= 5)) return fail(400, 'INVALID_INPUT');
     this.data.settings = { ...settings, ...change, version: settings.version + 1 };
     await this.save();
-    return ok({ ...this.data.settings });
+    return ok(this.settingsView());
   }
 
+  private settingsView = (): Settings => ({ ...this.data.settings, has_disarm: this.data.pin !== null });
+
   private nearby() {
-    if (!this.data.settings.receive_alerts) return { radius_mi: 2, count: null, suppressed: true, available: false };
+    if (this.clock.now() >= this.presentUntil) return { radius_mi: 2, count: null, suppressed: true, available: false };
     const count = this.world.scenario === 'nobody' ? 0 : 12;
     return { radius_mi: 2, count: count >= 5 ? count : null, suppressed: count < 5, available: true };
   }
@@ -240,8 +241,6 @@ export class MockBackend implements Transport {
   private async disarm(pin: string): Promise<HttpResponse> {
     const refused = this.checkAttempt(pin === this.data.pin);
     if (refused) return refused;
-    const { id, level, startedAt } = this.data.event!;
-    this.data.history.unshift({ id, level, startedAt, endedAt: this.clock.now() });
     this.data.event = null;
     await this.save();
     return ok({ accepted: true });
@@ -354,7 +353,7 @@ export class MockBackend implements Transport {
       result = ok({ invite_code: code, expires_at: expires }, 201);
     } else if (method === 'POST' && path === '/friends/requests') {
       const { invite_code } = body as { invite_code: string };
-      const usable = /^TEST-\w+$/.test(invite_code) && !data.invites.some((invite) => invite.code === invite_code);
+      const usable = /^TEST-\w+$/i.test(invite_code) && !data.invites.some((invite) => invite.code === invite_code);
       result = usable ? ok({ request_id: this.addRequest('outgoing').id, status: 'pending' }, 201) : notFound;
     } else if (method === 'POST' && id === 'requests' && action === 'decision') {
       result = this.decide(path.split('/')[3]!, (body as { decision: 'accept' | 'decline' }).decision);

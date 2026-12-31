@@ -10,7 +10,9 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "e2e": "maestro test e2e"
+    "e2e": "maestro test e2e",
+    "test:contract": "jest --config jest.contract.config.js",
+    "backend": "node scripts/local-backend.mjs"
   },
   "dependencies": {
     "@react-navigation/bottom-tabs": "^7.24.0",

@@ -21,5 +21,9 @@ export function route(from: Point, to: Point): Route {
   };
 }
 
+/** The name of the map square around a place, about 450 meters wide. The backend uses the same grid. */
+export const mapSquare = ({ lat, lng }: Point): string =>
+  `g:${Math.floor((lat + 90) / 0.004)}:${Math.floor((lng + 180) / 0.004)}`;
+
 export const opposite = (direction: Direction): Direction =>
   directions[(directions.indexOf(direction) + 4) % 8]!;

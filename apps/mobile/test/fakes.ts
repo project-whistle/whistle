@@ -1,11 +1,7 @@
 import type { KeyValueStore } from '../src/adapters/types';
 import type { HttpRequest, HttpResponse, Transport } from '../src/api/transport';
-import { createWhistleApi } from '../src/api/WhistleApi';
 import type { Clock } from '../src/core/clock';
-import { AlertsController } from '../src/core/AlertsController';
-import { FriendsController } from '../src/core/FriendsController';
-import { HelpController } from '../src/core/HelpController';
-import { SettingsKeeper } from '../src/core/SettingsKeeper';
+import { buildServices } from '../src/core/buildServices';
 import { FaultTransport } from '../src/dev/FaultTransport';
 import { MockBackend } from '../src/mock/MockBackend';
 import { MockRecordings } from '../src/mock/MockRecordings';
@@ -62,7 +58,8 @@ export class MemoryStore implements KeyValueStore {
 export const PIN = '135790';
 
 /** A phone with a mock backend. `relaunch` keeps storage and the backend, like a real restart. */
-export async function phone(world: World = { scenario: 'responders' }) {
+export async function phone(start: Partial<World> = {}) {
+  const world: World = { scenario: 'responders', source: 'app', ...start };
   const clock = new FakeClock();
   const store = new MemoryStore();
   let ids = 0;
@@ -77,16 +74,12 @@ export async function phone(world: World = { scenario: 'responders' }) {
     },
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
-  const recordings = new MockRecordings(clock, store, backend);
+  const recordings = new MockRecordings(clock, store);
   const launch = () => {
-    const api = createWhistleApi(transport);
-    const location = new SimulatedPhone(clock, () => world.scenario !== 'no_location');
-    const settings = new SettingsKeeper({ api, clock, store, newId });
-    const help = new HelpController({ api, settings, clock, siren, newId, location });
-    const alerts = new AlertsController({ api, clock, location, navigation: location, newId });
-    help.start();
-    alerts.start();
-    return { api, settings, recordings, help, alerts, friends: new FriendsController({ api, clock, newId }) };
+    const phone = new SimulatedPhone(clock, () => world.scenario !== 'no_location');
+    const services = buildServices({ transport, clock, store, phone, siren, recordings, newId });
+    services.start();
+    return services;
   };
   const first = launch();
 
@@ -100,8 +93,7 @@ export async function phone(world: World = { scenario: 'responders' }) {
     services: first,
     help: first.help,
     async relaunch() {
-      device.help.dispose();
-      device.services.alerts.dispose();
+      device.services.dispose();
       device.services = launch();
       device.help = device.services.help;
       await clock.advance(1_000);

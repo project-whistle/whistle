@@ -1,0 +1,57 @@
+appId: dev.whistle.prototype
+name: Against the backend on this computer (needs npm run backend)
+---
+- launchApp: { clearState: true, clearKeychain: true }
+- tapOn: { id: language }
+- tapOn: { id: locale-zh }
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: source-computer } }
+- extendedWaitUntil: { visible: ".*本机后台.*", timeout: 20000 }
+- tapOn: { id: welcome-start }
+- tapOn: { id: sign-in }
+# This account already has a PIN.
+- extendedWaitUntil: { visible: { id: keep-pin }, timeout: 10000 }
+- tapOn: { id: keep-pin }
+# Calling for help, first through two 503 replies.
+- runFlow: { file: ../e2e/steps/scenario.yaml, env: { NAME: unavailable } }
+- assertVisible: ".*注入故障.*"
+- tapOn: { id: call-help_now }
+- extendedWaitUntil: { visible: { id: active }, timeout: 20000 }
+- extendedWaitUntil: { visible: ".*人从.*过来.*", timeout: 30000 }
+- stopApp
+- launchApp
+- extendedWaitUntil: { visible: { id: active }, timeout: 15000 }
+- tapOn: { id: close-help }
+- runFlow: { file: ../e2e/steps/pin.yaml, env: { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 } }
+- extendedWaitUntil: { visible: ".*密码不对.*", timeout: 5000 }
+- runFlow: { file: ../e2e/steps/pin.yaml, env: { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6 } }
+- extendedWaitUntil: { visible: { id: call-need_help }, timeout: 10000 }
+- runFlow: { file: ../e2e/steps/scenario.yaml, env: { NAME: responders } }
+# People nearby.
+- tapOn: { id: tab-community }
+- extendedWaitUntil: { visible: ".*11 位.*", timeout: 40000 }
+# Answering someone else.
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: send-nearby_now } }
+- extendedWaitUntil: { visible: { id: alert-notice }, timeout: 20000 }
+- tapOn: { id: open-alert }
+- extendedWaitUntil: { visible: { id: alert-approx }, timeout: 5000 }
+- tapOn: { id: might-go }
+- extendedWaitUntil: { visible: { id: alert-exact }, timeout: 10000 }
+- tapOn: { id: navigate }
+- extendedWaitUntil: { visible: { id: stop-navigation }, timeout: 5000 }
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: send-end } }
+- extendedWaitUntil: { visible: { id: alert-ended }, timeout: 15000 }
+- tapOn: { id: alert-done }
+# Friends.
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: send-request } }
+- tapOn: { id: tab-settings }
+- tapOn: { id: open-friends }
+- extendedWaitUntil: { visible: { id: accept-friend }, timeout: 15000 }
+- tapOn: { id: accept-friend }
+- extendedWaitUntil: { visible: { id: friend }, timeout: 10000 }
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: send-friend } }
+- extendedWaitUntil: { visible: { id: alert-notice }, timeout: 20000 }
+- tapOn: { id: open-alert }
+- extendedWaitUntil: { visible: { id: alert-exact }, timeout: 5000 }
+- assertVisible: ".*Synthetic 2.*"
+- tapOn: { id: back }
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: send-end } }

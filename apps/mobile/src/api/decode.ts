@@ -175,6 +175,7 @@ export function asSettings(value: unknown): Settings {
     friend_radius_mi: number(from, 'friend_radius_mi', 0),
     silent: bool(from, 'silent'),
     receive_alerts: bool(from, 'receive_alerts'),
+    has_disarm: bool(from, 'has_disarm'),
     version: count(from, 'version'),
   };
 }

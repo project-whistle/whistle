@@ -5,7 +5,7 @@ import type { World } from '../mock/scenarios';
 
 /** Injects faults around another transport. Only wired up in developer builds. */
 export class FaultTransport implements Transport {
-  private lostReplies = 0;
+  private hits = 0;
 
   constructor(
     private readonly inner: Transport,
@@ -15,23 +15,37 @@ export class FaultTransport implements Transport {
 
   async send(request: HttpRequest): Promise<HttpResponse> {
     const creating = request.method === 'POST' && request.path === '/events';
+    // The two moments that matter most: calling for help and answering a call.
+    const important = creating || (request.method === 'POST' && request.path.endsWith('/responses'));
     switch (this.world.scenario) {
       case 'offline':
         await wait(this.clock, 200);
         throw new TransportError('offline');
       case 'rejected':
         if (!creating) break;
-        await wait(this.clock, 350);
-        return { status: 403, body: { error: { code: 'ACTION_DENIED', retryable: false }, trace_id: 'fault' } };
+        return this.refuse(403, 'ACTION_DENIED');
       case 'reply_lost':
         // The request arrives, but its answer does not. Two times, then all is well.
-        if (!creating || this.lostReplies >= 2) break;
-        this.lostReplies++;
+        if (!important || this.hits >= 2) break;
+        this.hits++;
         await this.inner.send(request);
         await wait(this.clock, 1_500);
         throw new TransportError('timeout');
+      case 'unavailable':
+        if (!important || this.hits >= 2) break;
+        this.hits++;
+        return this.refuse(503, 'TEMPORARILY_UNAVAILABLE');
+      case 'rate_limited':
+        if (!creating || this.hits >= 1) break;
+        this.hits++;
+        return { ...(await this.refuse(429, 'RATE_LIMITED')), retryAfterS: 3 };
     }
-    if (creating) this.lostReplies = 0;
+    if (important) this.hits = 0;
     return this.inner.send(request);
+  }
+
+  private async refuse(status: number, code: string): Promise<HttpResponse> {
+    await wait(this.clock, 350);
+    return { status, body: { error: { code, retryable: status >= 429 }, trace_id: 'injected-fault' } };
   }
 }

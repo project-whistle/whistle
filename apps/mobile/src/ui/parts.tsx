@@ -86,12 +86,20 @@ function useKeyboardOverlap(view: RefObject<ComponentRef<typeof View> | null>) {
   return { overlap, measure };
 }
 
-/** Scrolls when large text needs it. `footer` stays at the thumb, above the keyboard. */
+/**
+ * Scrolls when large text needs it. `footer` stays at the thumb, above the keyboard. On its side a
+ * phone has little height, so there the footer stands next to the content.
+ */
 export function Page({ children, footer, centered }: { children: ReactNode; footer?: ReactNode; centered?: boolean }) {
   const view = useRef<ComponentRef<typeof View>>(null);
   const { overlap, measure } = useKeyboardOverlap(view);
+  const landscape = useLandscape();
   return (
-    <View ref={view} onLayout={measure} style={[styles.page, overlap > 0 && { paddingBottom: overlap }]}>
+    <View
+      ref={view}
+      onLayout={measure}
+      style={[styles.page, landscape && styles.pageWide, overlap > 0 && { paddingBottom: overlap }]}
+    >
       <ScrollView
         contentContainerStyle={[styles.pageContent, centered && styles.pageCentered]}
         alwaysBounceVertical={false}
@@ -99,7 +107,7 @@ export function Page({ children, footer, centered }: { children: ReactNode; foot
       >
         {children}
       </ScrollView>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      {footer ? <View style={[styles.footer, landscape && styles.footerWide]}>{footer}</View> : null}
     </View>
   );
 }
@@ -200,6 +208,7 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
   faded: { opacity: 0.6 },
   page: { flex: 1 },
+  pageWide: { flexDirection: 'row' },
   pageContent: {
     flexGrow: 1,
     padding: space.l,
@@ -217,6 +226,7 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
   },
+  footerWide: { width: '36%', justifyContent: 'center' },
   panel: { backgroundColor: color.panel, borderRadius: radius, padding: space.m, gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   rowText: { flex: 1 },

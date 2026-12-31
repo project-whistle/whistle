@@ -61,6 +61,11 @@ export interface WhistleApi {
   getAlert(id: string): Promise<Alert>;
   respond(id: string, note: string | null, key: string): Promise<Alert>;
   reportApproach(id: string, from: Direction, miles: number, key: string): Promise<void>;
+  /** Makes this phone known, so that it can be told about calls for help. */
+  registerDevice(id: string, key: string): Promise<void>;
+  /** Which map square this phone is in. Has to be repeated: the backend forgets it after a minute. */
+  enterSquare(deviceId: string, square: string, key: string): Promise<void>;
+  leaveSquare(key: string): Promise<void>;
   getNearby(): Promise<Nearby>;
 
   getFriends(): Promise<Friend[]>;
@@ -179,6 +184,18 @@ export function createWhistleApi(transport: Transport): WhistleApi {
     async reportApproach(id, from, miles, idempotencyKey) {
       const body = { from, distance_mi: miles };
       await call({ method: 'PUT', path: `/events/${id}/approach`, body, idempotencyKey });
+    },
+    async registerDevice(id, idempotencyKey) {
+      // There are no real push messages yet, so the push token is a made-up one.
+      const body = { platform: 'mock', push_token: `mock-${id}`, alerts_enabled: true };
+      await call({ method: 'PUT', path: `/me/devices/${id}`, body, idempotencyKey });
+    },
+    async enterSquare(deviceId, square, idempotencyKey) {
+      const body = { device_id: deviceId, cell_id: square };
+      await call({ method: 'PUT', path: '/me/presence', body, idempotencyKey });
+    },
+    async leaveSquare(idempotencyKey) {
+      await call({ method: 'DELETE', path: '/me/presence', idempotencyKey });
     },
     async getNearby() {
       const data = await call({ method: 'GET', path: '/community/nearby' });

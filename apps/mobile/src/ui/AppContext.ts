@@ -1,7 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Store } from '../core/Store';
 import type { Prefs } from '../prefs';
-import type { Services } from '../services';
+import type { Services } from '../core/buildServices';
 
 type App = { services: Services; prefs: Prefs; onPrefs: (change: Partial<Prefs>) => void };
 

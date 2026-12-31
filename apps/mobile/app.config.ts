@@ -3,6 +3,12 @@ import type { ExpoConfig } from 'expo/config';
 // Placeholder identifiers for the prototype. The released app will use others.
 const id = 'dev.whistle.prototype';
 
+/**
+ * Development builds may talk to this computer over plain HTTP, for Metro and the local backend.
+ * `WHISTLE_RELEASE=1 npx expo prebuild --clean` leaves that out.
+ */
+const localHttp = process.env.WHISTLE_RELEASE !== '1';
+
 const config: ExpoConfig = {
   name: 'Whistle Dev',
   slug: 'whistle-prototype',
@@ -11,7 +17,13 @@ const config: ExpoConfig = {
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
   backgroundColor: '#17191D',
-  ios: { bundleIdentifier: id, supportsTablet: true },
+  ios: {
+    bundleIdentifier: id,
+    supportsTablet: true,
+    infoPlist: {
+      NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: localHttp },
+    },
+  },
   android: {
     package: id,
     adaptiveIcon: { backgroundColor: '#17191D', foregroundImage: './assets/adaptive-icon.png' },

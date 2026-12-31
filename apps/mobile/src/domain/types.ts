@@ -36,10 +36,12 @@ export type NotifySettings = { mode: Mode; friend_radius_mi: number; silent: boo
 
 export type Settings = NotifySettings & {
   receive_alerts: boolean;
+  /** Whether this account already has a PIN. */
+  has_disarm: boolean;
   /** Sent back with a change, so that two phones cannot overwrite each other. */
   version: number;
 };
-export type SettingsChange = Partial<Omit<Settings, 'version'>>;
+export type SettingsChange = Partial<Omit<Settings, 'version' | 'has_disarm'>>;
 
 export type Point = { lat: number; lng: number };
 

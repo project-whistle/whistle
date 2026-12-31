@@ -120,6 +120,20 @@ describe('asking for help', () => {
     expect(device.help.getState()).toMatchObject({ phase: 'active', connected: true });
   });
 
+  it.each([
+    ['unavailable', 'unavailable', 3],
+    ['rate_limited', 'busy', 2],
+  ] as const)('gets through %s with one key', async (scenario, problem, times) => {
+    const device = await phone({ scenario });
+    device.help.press('need_help');
+    await device.clock.advance(4_000);
+    expect(device.help.getState()).toMatchObject({ phase: 'submitting', problem });
+    await device.clock.advance(15_000);
+    expect(phase(device)).toBe('active');
+    expect(device.creates()).toHaveLength(times);
+    expect(new Set(device.creates().map((r) => r.idempotencyKey)).size).toBe(1);
+  });
+
   it('comes back to a running event after a restart', async () => {
     const device = await phone();
     await device.callForHelp();
@@ -130,8 +144,7 @@ describe('asking for help', () => {
   it('stops asking for status in the background', async () => {
     const device = await phone();
     await device.callForHelp();
-    device.help.setForeground(false);
-    device.services.alerts.setForeground(false);
+    device.services.setForeground(false);
     await device.clock.advance(4_000);
     const reads = () => device.requests.filter((r) => r.method === 'GET').length;
     const before = reads();

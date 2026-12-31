@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { phone } from '../../test/fakes';
 import { strings, StringsProvider } from '../i18n';
 import type { Prefs } from '../prefs';
-import type { Services } from '../services';
+import type { Services } from '../core/buildServices';
 import { AppProvider, useStore } from './AppContext';
 import { AlertScreen } from './screens/AlertScreen';
 import { Tabs } from './Tabs';
