@@ -140,13 +140,54 @@ it('sends one number from the contacts and never says who has an account', async
     await press(device, 'back');
     return sent.map((r) => r.body);
   };
-  expect(await ask('maya')).toEqual([{ phone: '+1 212 555 0101' }]);
+  expect(await ask('maya')).toEqual([{ phone: '+12125550101' }]);
   // Nobody with this number uses the app. It looks exactly the same.
-  expect(await ask('0104')).toEqual([{ phone: '+1 212 555 0104' }]);
+  expect(await ask('0104')).toEqual([{ phone: '+12125550104' }]);
   await pass(device, 10_000);
   const { friends, requests } = device.services.friends.getState();
   expect(friends.map((f) => f.display_name)).toEqual(['Maya (test)']);
-  expect(requests.map((r) => r.display_name)).toEqual(['+1 212 555 0104']);
+  expect(requests.map((r) => r.display_name)).toEqual(['+12125550104']);
+});
+
+it('asks a typed number the same way, but takes no real ones', async () => {
+  const device = await open();
+  await press(device, 'tab-settings');
+  await press(device, 'open-friends');
+  await press(device, 'add');
+  await press(device, 'add-by-phone');
+  const type = async (text: string) => {
+    await fireEvent.changeText(screen.getByTestId('phone-field'), text);
+    await press(device, 'phone-next');
+  };
+  await type('212 555 0101');
+  expect(screen.getByTestId('phone-incomplete')).toBeTruthy();
+  await type('+1 212 555 0200');
+  expect(screen.getByTestId('phone-onlyTest')).toBeTruthy();
+  await type('+1 (212) 555-0101');
+  expect(screen.getByText('+1 212 555 0101')).toBeTruthy();
+  device.requests.length = 0;
+  await press(device, 'send-to-contact');
+  expect(screen.getByTestId('contact-sent')).toBeTruthy();
+  expect(device.requests.find((r) => r.method === 'POST')!.body).toEqual({ phone: '+12125550101' });
+  // Whether or not they have the app, an invite can go to them as well.
+  await press(device, 'share-invite');
+  expect(device.share).toHaveBeenCalledTimes(1);
+});
+
+it('shares an invite, and makes a new one only after the last was sent', async () => {
+  const device = await open();
+  await press(device, 'tab-settings');
+  await press(device, 'open-friends');
+  await press(device, 'add');
+  device.share.mockResolvedValueOnce(false);
+  for (let i = 0; i < 3; i++) await press(device, 'share-invite');
+  const codes = device.share.mock.calls.map(([message]) => /code=(TEST-\w+)/.exec(message)![1]);
+  expect(codes[1]).toBe(codes[0]);
+  expect(codes[2]).not.toBe(codes[0]);
+
+  device.share.mockRejectedValueOnce(new Error('no sheet'));
+  await press(device, 'share-invite');
+  expect(screen.getByTestId('share-failed')).toBeTruthy();
 });
 
 it('fills in a scanned code but leaves the decision to the person', async () => {

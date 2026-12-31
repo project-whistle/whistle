@@ -110,6 +110,7 @@ export function person(number: number, token = issue(number)) {
         siren: { start: () => undefined, stop: () => undefined },
         whistle: { play: async () => 1, stop: async () => undefined },
         contacts: [],
+        share: async () => false,
         recordings: new MockRecordings(clock, store),
         newId,
       });

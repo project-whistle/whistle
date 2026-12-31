@@ -76,6 +76,7 @@ export async function phone(start: Partial<World> = {}) {
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
   const whistle = { play: jest.fn(async () => 1), stop: jest.fn(async () => undefined) };
+  const share = jest.fn(async (_message: string) => true);
   const recordings = new MockRecordings(clock, store);
   const launch = () => {
     const phone = new SimulatedPhone(clock, () => world.scenario !== 'no_location');
@@ -87,6 +88,7 @@ export async function phone(start: Partial<World> = {}) {
       siren,
       whistle,
       contacts: simulatedContacts,
+      share,
       recordings,
       newId,
     });
@@ -103,6 +105,7 @@ export async function phone(start: Partial<World> = {}) {
     requests,
     siren,
     whistle,
+    share,
     services: first,
     help: first.help,
     async relaunch() {

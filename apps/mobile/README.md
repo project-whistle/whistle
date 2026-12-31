@@ -65,8 +65,12 @@ The button at the top is on every tab. The QR code holds a `whistle-prototype://
 the camera app of the other phone can read it. A link only fills in the code and never sends anything.
 In a simulator: `xcrun simctl openurl booted "whistle-prototype://add?code=TEST-1234"`.
 
-Contacts are simulated. Adding someone by phone number is a proposed extension of the contract: the
-backend from `server/` does not have it yet, and the app says so.
+Contacts are simulated, and a typed number has to be one of the fictional 555-01xx ones. Adding someone
+by phone number is a proposed extension of the contract: the backend from `server/` does not have it
+yet, and the app says so.
+
+"Share an invite" opens the share sheet of the phone. The app itself sends nothing. The link only opens
+on phones that have this prototype. A released app needs an https link and a page for people without it.
 
 ## Prepare a release build
 

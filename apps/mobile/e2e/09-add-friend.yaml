@@ -1,5 +1,5 @@
 appId: dev.whistle.prototype
-name: Add friends from any tab, face to face, with a scanned code and from the contacts
+name: Add friends from any tab, face to face, by phone number, from the contacts, with a shared invite and a scanned code
 ---
 - runFlow: steps/fresh.yaml
 - tapOn: { id: add-friend-anywhere }
@@ -16,6 +16,20 @@ name: Add friends from any tab, face to face, with a scanned code and from the c
 - tapOn: { id: contact }
 - tapOn: { id: send-to-contact }
 - extendedWaitUntil: { visible: { id: contact-sent }, timeout: 5000 }
+- tapOn: { id: contact-done }
+- scrollUntilVisible: { element: { id: add-by-phone }, centerElement: true }
+- tapOn: { id: add-by-phone }
+- tapOn: { id: phone-field }
+- inputText: "2125550104"
+- tapOn: { id: phone-next }
+- tapOn: { id: send-to-contact }
+- extendedWaitUntil: { visible: { id: contact-sent }, timeout: 5000 }
+# Only opens the share sheet of the phone. Nothing is sent.
+- tapOn: { id: share-invite }
+- extendedWaitUntil: { visible: { id: PopoverDismissRegion }, timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: { id: PopoverDismissRegion }
+- extendedWaitUntil: { visible: { id: contact-done }, timeout: 5000 }
 - tapOn: { id: contact-done }
 # What the phone's own camera does with the QR code of someone else.
 - openLink: whistle-prototype://add?code=TEST-1234

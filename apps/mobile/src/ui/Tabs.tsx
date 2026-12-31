@@ -8,7 +8,8 @@ import { useStrings } from '../i18n';
 import { AlertNotice } from './AlertNotice';
 import { useApp } from './AppContext';
 import { Icon, type IconName } from './Icon';
-import { AddFriendScreen, ContactsScreen, EnterCodeScreen, MyCodeScreen } from './screens/AddFriend';
+import { ContactsScreen, PhoneScreen } from './screens/AddByPhone';
+import { AddFriendScreen, EnterCodeScreen, MyCodeScreen } from './screens/AddFriend';
 import { CommunityScreen } from './screens/Community';
 import { WhistleScreen } from './screens/WhistleScreen';
 import { SettingsStack } from './SettingsStack';
@@ -19,6 +20,7 @@ export type RootPages = {
   add: undefined;
   myCode: undefined;
   code: { scanned?: string } | undefined;
+  phone: undefined;
   contacts: undefined;
 };
 const Stack = createNativeStackNavigator<RootPages>();
@@ -99,6 +101,9 @@ export function Tabs({ scanned = null, onShown }: { scanned?: string | null; onS
                 onClose={navigation.goBack}
               />
             )}
+          </Stack.Screen>
+          <Stack.Screen name="phone">
+            {({ navigation }) => <PhoneScreen onDone={() => navigation.popTo('add')} onClose={navigation.goBack} />}
           </Stack.Screen>
           <Stack.Screen name="contacts">
             {({ navigation }) => (

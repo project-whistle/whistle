@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { secureStore } from './adapters/secureStore';
+import { shareSheet } from './adapters/shareSheet';
 import { whistleSound } from './adapters/whistleSound';
 import type { SirenAdapter } from './adapters/types';
 import type { Transport } from './api/transport';
@@ -40,6 +41,7 @@ export function createServices() {
     siren,
     whistle: whistleSound,
     contacts: simulatedContacts,
+    share: shareSheet,
     recordings,
     newId,
   });

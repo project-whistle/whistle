@@ -4,6 +4,7 @@ import type {
   LocationAdapter,
   NavigationAdapter,
   RecordingsAdapter,
+  ShareAdapter,
   SirenAdapter,
   WhistleAdapter,
 } from '../adapters/types';
@@ -25,12 +26,13 @@ type Parts = {
   siren: SirenAdapter;
   whistle: WhistleAdapter;
   contacts: Contact[];
+  share: ShareAdapter;
   recordings: RecordingsAdapter;
   newId: () => string;
 };
 
 /** Everything that lives from one app start to the next. */
-export function buildServices({ transport, clock, store, phone, siren, whistle: sound, contacts, recordings, newId }: Parts) {
+export function buildServices({ transport, clock, store, phone, siren, whistle: sound, contacts, share, recordings, newId }: Parts) {
   const api = createWhistleApi(transport);
   const settings = new SettingsKeeper({ api, clock, store, newId });
   const help = new HelpController({ api, settings, clock, location: phone, siren, newId });
@@ -48,6 +50,7 @@ export function buildServices({ transport, clock, store, phone, siren, whistle: 
     friends,
     whistle,
     contacts,
+    share,
     start() {
       const follow = () => {
         const state = help.getState();

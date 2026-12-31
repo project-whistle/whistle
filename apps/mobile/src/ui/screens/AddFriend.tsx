@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import type { Contact } from '../../adapters/types';
 import type { ActionError } from '../../core/confirmed';
 import { inviteLink } from '../../core/inviteLink';
 import type { Invite } from '../../domain/types';
@@ -10,6 +9,7 @@ import { BackButton, Message, TextField } from '../form';
 import { Button, LinkRow, Page, Panel, Row, Txt, useLandscape } from '../parts';
 import { QrCode } from '../QrCode';
 import { space } from '../theme';
+import { ShareInvite } from '../ShareInvite';
 import { usePolled } from '../usePolled';
 
 const REFRESH_MS = 3_000;
@@ -68,9 +68,9 @@ export function FriendRequests() {
   );
 }
 
-type Way = 'myCode' | 'code' | 'contacts';
+type Way = 'myCode' | 'phone' | 'contacts' | 'code';
 
-/** Three ways, one tap away from every tab. What it means to add someone comes first. */
+/** Every way to add someone, one tap away from every tab. What it means to add someone comes first. */
 export function AddFriendScreen({ onOpen, onClose }: { onOpen: (way: Way) => void; onClose: () => void }) {
   const t = useStrings();
   return (
@@ -89,11 +89,11 @@ export function AddFriendScreen({ onOpen, onClose }: { onOpen: (way: Way) => voi
           testID="add-face-to-face"
         />
         <LinkRow
-          icon="keypad"
-          text={t.addFriend.byCode}
-          note={t.addFriend.byCodeNote}
-          onPress={() => onOpen('code')}
-          testID="add-by-code"
+          icon="phone"
+          text={t.addFriend.byPhone}
+          note={t.addFriend.byPhoneNote}
+          onPress={() => onOpen('phone')}
+          testID="add-by-phone"
         />
         <LinkRow
           icon="contacts"
@@ -101,6 +101,14 @@ export function AddFriendScreen({ onOpen, onClose }: { onOpen: (way: Way) => voi
           note={t.addFriend.byContactNote}
           onPress={() => onOpen('contacts')}
           testID="add-by-contact"
+        />
+        <ShareInvite look="row" />
+        <LinkRow
+          icon="keypad"
+          text={t.addFriend.byCode}
+          note={t.addFriend.byCodeNote}
+          onPress={() => onOpen('code')}
+          testID="add-by-code"
         />
       </Panel>
       <Txt kind="note">{t.friends.bothConfirm}</Txt>
@@ -163,6 +171,7 @@ export function MyCodeScreen({ onClose }: { onClose: () => void }) {
             <Txt kind={invite.code.length > 16 ? 'heading' : 'title'} center selectable testID="invite-code">
               {invite.code}
             </Txt>
+            <ShareInvite look="button" invite={invite} />
             <Txt kind="note" center>{t.addFriend.codeNote}</Txt>
           </Panel>
         </>
@@ -227,94 +236,6 @@ export function EnterCodeScreen({
             <LinkRow icon="qr" text={t.addFriend.giveMine} onPress={onMyCode} testID="give-my-code" />
           </Panel>
         </>
-      )}
-    </Page>
-  );
-}
-
-/**
- * The real app would open the phone's own contact picker here. It needs no permission and hands
- * over only the person who was picked, never the whole address book.
- */
-export function ContactsScreen({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
-  const t = useStrings();
-  const { friends, contacts } = useApp().services;
-  const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<Contact | null>(null);
-  const [state, setState] = useState<ActionError | 'working' | 'sent' | null>(null);
-
-  if (picked && state === 'sent') {
-    return (
-      <Page centered footer={<Button label={t.common.done} onPress={onDone} testID="contact-done" />}>
-        <Txt kind="title" center testID="contact-sent">
-          {t.addFriend.sent}
-        </Txt>
-        <Txt center>{t.addFriend.sentNote}</Txt>
-      </Page>
-    );
-  }
-  if (picked) {
-    const send = async () => {
-      setState('working');
-      setState((await friends.requestByPhone(picked.phone)) ?? 'sent');
-    };
-    return (
-      <Page
-        footer={
-          <>
-            <Button
-              label={t.friends.sendRequest}
-              disabled={state === 'working'}
-              onPress={() => void send()}
-              testID="send-to-contact"
-            />
-            <BackButton
-              onPress={() => {
-                setPicked(null);
-                setState(null);
-              }}
-            />
-          </>
-        }
-      >
-        <Txt kind="title">{picked.name}</Txt>
-        <Txt>{picked.phone}</Txt>
-        {state === 'refused' ? <Message text={t.addFriend.noPhone} testID="contact-refused" /> : null}
-        {state === 'unconfirmed' ? <Message text={t.common.errors.unconfirmed} testID="contact-unconfirmed" /> : null}
-        <Panel>
-          <Row icon="alert" text={t.friends.warning} strong />
-          <Row icon="shield" text={t.addFriend.onlyThisNumber} />
-        </Panel>
-      </Page>
-    );
-  }
-  const wanted = query.trim().toLowerCase();
-  const digits = wanted.replace(/\D/g, '');
-  const found = contacts.filter(
-    ({ name, phone }) =>
-      name.toLowerCase().includes(wanted) || (digits !== '' && phone.replace(/\D/g, '').includes(digits)),
-  );
-  return (
-    <Page footer={<BackButton onPress={onClose} />}>
-      <Txt kind="title">{t.addFriend.contactsTitle}</Txt>
-      <TextField label={t.addFriend.search} hint={t.addFriend.search} value={query} onChange={setQuery} testID="contact-search" />
-      {/* Out of the way while searching, or the keyboard would cover what was found. */}
-      {wanted ? null : <Txt kind="note">{t.addFriend.contactsNote}</Txt>}
-      {found.length > 0 ? (
-        <Panel>
-          {found.map((contact) => (
-            <LinkRow
-              key={contact.phone}
-              icon="person"
-              text={contact.name}
-              note={contact.phone}
-              onPress={() => setPicked(contact)}
-              testID="contact"
-            />
-          ))}
-        </Panel>
-      ) : (
-        <Txt testID="no-contact">{t.addFriend.notFound}</Txt>
       )}
     </Page>
   );

@@ -51,8 +51,11 @@ export interface WhistleAdapter {
   stop(): Promise<void>;
 }
 
-/** One person the user picked from the address book. */
+/** One person the user picked from the address book. The number has its country code (E.164). */
 export type Contact = { name: string; phone: string };
+
+/** Lets the person send a text with an app of their choice. false when they changed their mind. */
+export type ShareAdapter = (message: string) => Promise<boolean>;
 
 /** The whistle that starts by itself with a call. This prototype never plays it. */
 export interface SirenAdapter {
