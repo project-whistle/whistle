@@ -176,6 +176,9 @@ export const zh = {
     body: '试用版不需要手机号，也不会建立真实账号。',
     name: '测试用户 1',
     action: '进入',
+    failed: '连不上，请再试一次。',
+    hasPin: '这个账号已经有解除密码',
+    hasPinBody: '继续用原来的密码。以后可以在设置里修改。',
   },
   setPin: {
     title: '设置解除密码',
@@ -292,6 +295,7 @@ export const zh = {
   community: {
     title: '社区',
     off: '要先在“设置 > 通知谁”里打开“接收附近的求助”，才能看到附近的人数。',
+    noPlace: '还不知道你的大概位置，所以看不到附近的人数。',
     nearby: (miles: number, n: number | null) =>
       n === null
         ? `附近 ${miles} 英里内，不到 5 位哨声用户开着通知`

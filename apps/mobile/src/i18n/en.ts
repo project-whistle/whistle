@@ -175,6 +175,9 @@ export const en: Strings = {
     body: 'The trial needs no phone number and creates no real account.',
     name: 'Test user 1',
     action: 'Continue',
+    failed: 'No connection. Try again.',
+    hasPin: 'This account already has a PIN',
+    hasPinBody: 'Keep using it. You can change it in Settings later.',
   },
   setPin: {
     title: 'Set your PIN',
@@ -292,6 +295,7 @@ export const en: Strings = {
   community: {
     title: 'Community',
     off: 'Turn on “Get calls for help” in Settings > Who gets notified to see how many people are nearby.',
+    noPlace: 'Your rough area is not known yet, so the number of people nearby is not either.',
     nearby: (distance, n) =>
       n === null
         ? `Fewer than 5 Whistle users have alerts on within ${miles(distance)}`

@@ -1,7 +1,8 @@
 import { phone, PIN } from '../../test/fakes';
 import { route } from './geo';
 
-const writes = (device: Awaited<ReturnType<typeof phone>>) => device.requests.filter((r) => r.method !== 'GET');
+const writes = (device: Awaited<ReturnType<typeof phone>>, path: string) =>
+  device.requests.filter((r) => r.method !== 'GET' && r.path.startsWith(path));
 
 describe('settings', () => {
   it('shows a change only once it is confirmed', async () => {
@@ -44,6 +45,33 @@ describe('settings', () => {
     expect(device.help.getState().phase).toBe('active');
     expect(device.creates().at(-1)!.body).toMatchObject({ silent: true });
     expect(device.siren.start).not.toHaveBeenCalled();
+  });
+});
+
+describe('being reachable', () => {
+  it('reports a map square, never the position, and keeps doing so', async () => {
+    const device = await phone();
+    await device.clock.advance(60_000);
+    const sent = writes(device, '/me/presence');
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(sent[0]!.body).toEqual({ device_id: expect.any(String), cell_id: 'g:22500:45000' });
+    expect(await device.settle(device.services.api.getNearby())).toMatchObject({ available: true });
+  });
+
+  it('leaves right away when calls are turned off, and stays away', async () => {
+    const device = await phone();
+    await device.clock.advance(1_000);
+    device.requests.length = 0;
+    await device.settle(device.services.settings.change({ receive_alerts: false }));
+    await device.clock.advance(120_000);
+    expect(writes(device, '/me/presence').map((r) => r.method)).toEqual(['DELETE']);
+    expect(await device.settle(device.services.api.getNearby())).toMatchObject({ available: false, count: null });
+  });
+
+  it('says nothing about the place when it is not known', async () => {
+    const device = await phone({ scenario: 'no_location' });
+    await device.clock.advance(60_000);
+    expect(writes(device, '/me/presence')).toHaveLength(0);
   });
 });
 
@@ -110,7 +138,7 @@ describe('friends', () => {
     await device.clock.advance(60_000);
     expect(await removal).toBe('unconfirmed');
     expect(friends.getState()).toMatchObject({ connected: false, friends: [{}] });
-    expect(new Set(writes(device).map((r) => r.idempotencyKey)).size).toBe(1);
+    expect(new Set(writes(device, '/friends/').map((r) => r.idempotencyKey)).size).toBe(1);
   });
 });
 

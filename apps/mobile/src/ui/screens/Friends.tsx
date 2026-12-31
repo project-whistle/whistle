@@ -266,7 +266,6 @@ export function EnterCodeScreen({ onClose }: { onClose: () => void }) {
         value={code}
         onChange={setCode}
         onSubmit={() => void send()}
-        capitals
         testID="code-field"
       />
       <Txt kind="note">{t.friends.warning}</Txt>

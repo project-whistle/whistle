@@ -143,7 +143,6 @@ export function TextField({
   value,
   onChange,
   onSubmit,
-  capitals,
   autoFocus,
   testID,
 }: {
@@ -151,7 +150,6 @@ export function TextField({
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
-  capitals?: boolean;
   autoFocus?: boolean;
   testID: string;
 }) {
@@ -164,7 +162,7 @@ export function TextField({
       autoFocus={autoFocus}
       autoCorrect={false}
       autoComplete="off"
-      autoCapitalize={capitals ? 'characters' : 'none'}
+      autoCapitalize="none"
       keyboardAppearance="dark"
       returnKeyType="done"
       selectionColor={levelLook.need_help.body}

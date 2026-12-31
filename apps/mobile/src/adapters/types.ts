@@ -1,4 +1,4 @@
-import type { ExactLocation, Level, Point } from '../domain/types';
+import type { ExactLocation, Level, OwnEvent, Point } from '../domain/types';
 
 /** Small, private, on-device storage. */
 export interface KeyValueStore {
@@ -32,10 +32,13 @@ export type Recording = {
   export: 'none' | 'preparing' | 'ready';
 };
 export interface RecordingsAdapter {
+  /** The person's own running call, or null when there is none. */
+  follow(running: OwnEvent | null): Promise<void>;
   list(): Promise<Recording[]>;
   export(id: string): Promise<void>;
   /** false when it is locked. */
   remove(id: string): Promise<boolean>;
+  reset(): Promise<void>;
 }
 
 /** The loud whistle. This prototype never plays a sound. */

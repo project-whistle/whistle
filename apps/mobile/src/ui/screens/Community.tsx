@@ -9,7 +9,8 @@ import { usePolled } from '../usePolled';
 
 export function CommunityScreen() {
   const t = useStrings();
-  const { api, alerts } = useApp().services;
+  const { api, alerts, settings } = useApp().services;
+  const receiving = useStore(settings)?.receive_alerts !== false;
   const { items } = useStore(alerts);
   const [nearby, setNearby] = useState<Nearby | 'loading' | 'failed'>('loading');
   usePolled(async () => {
@@ -28,7 +29,9 @@ export function CommunityScreen() {
       : nearby === 'failed'
         ? t.common.noConnection
         : !nearby.available
-          ? t.community.off
+          ? receiving
+            ? t.community.noPlace
+            : t.community.off
           : t.community.nearby(nearby.radius_mi, nearby.count);
   return (
     <Page>

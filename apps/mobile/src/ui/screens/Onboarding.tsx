@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useStrings, type Locale } from '../../i18n';
+import { Message } from '../form';
 import type { IconName } from '../Icon';
 import { Icon } from '../Icon';
 import { LanguageButton, LanguageScreen } from '../LanguagePicker';
@@ -14,16 +15,19 @@ const pointIcons: IconName[] = ['hand', 'clock', 'people'];
 export function Onboarding({
   locale,
   onLocale,
+  onSignIn,
   onPin,
   onDone,
 }: {
   locale: Locale;
   onLocale: (locale: Locale) => void;
+  onSignIn: () => Promise<'new' | 'has_pin' | 'failed'>;
   onPin: (pin: string) => Promise<boolean>;
   onDone: () => void;
 }) {
   const t = useStrings();
-  const [step, setStep] = useState<'welcome' | 'language' | 'sign_in' | 'pin'>('welcome');
+  const [step, setStep] = useState<'welcome' | 'language' | 'sign_in' | 'pin' | 'has_pin'>('welcome');
+  const [signIn, setSignIn] = useState<'ready' | 'working' | 'failed'>('ready');
 
   if (step === 'language') {
     return <LanguageScreen locale={locale} onChange={onLocale} onClose={() => setStep('welcome')} />;
@@ -60,11 +64,38 @@ export function Onboarding({
 
   if (step === 'sign_in') {
     return (
-      <Page centered footer={<Button label={t.signIn.action} onPress={() => setStep('pin')} testID="sign-in" />}>
+      <Page
+        centered
+        footer={
+          <Button
+            label={t.signIn.action}
+            disabled={signIn === 'working'}
+            onPress={() => {
+              setSignIn('working');
+              void onSignIn().then((result) => {
+                if (result === 'failed') return setSignIn('failed');
+                setStep(result === 'has_pin' ? 'has_pin' : 'pin');
+              });
+            }}
+            testID="sign-in"
+          />
+        }
+      >
         <Badge icon="person" size={96} />
         <Txt kind="heading">{t.signIn.name}</Txt>
         <Txt kind="title" center>{t.signIn.title}</Txt>
         <Txt center>{t.signIn.body}</Txt>
+        {signIn === 'failed' ? <Message text={t.signIn.failed} testID="sign-in-failed" /> : null}
+      </Page>
+    );
+  }
+
+  if (step === 'has_pin') {
+    return (
+      <Page centered footer={<Button label={t.common.done} onPress={onDone} testID="keep-pin" />}>
+        <Badge icon="lock" size={96} />
+        <Txt kind="title" center>{t.signIn.hasPin}</Txt>
+        <Txt center>{t.signIn.hasPinBody}</Txt>
       </Page>
     );
   }

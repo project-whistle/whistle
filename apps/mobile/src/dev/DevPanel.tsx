@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Locale } from '../i18n';
-import type { MockBackend } from '../mock/MockBackend';
-import { scenarios, type Scenario, type World } from '../mock/scenarios';
+import { faults, scenarios, type Scenario, type World } from '../mock/scenarios';
 import { Button, Page, Txt } from '../ui/parts';
 import { color, radius, space } from '../ui/theme';
+import type { DevBackend } from './DevBackend';
 
 const text = {
   zh: {
@@ -22,14 +22,23 @@ const text = {
       request: '收到一个好友请求',
     },
     quiet: '后台没有求助',
+    silent: '后台没有回答。先在电脑上运行 npm run backend。',
+    source: '用哪个后台',
+    sources: {
+      app: ['APP 内模拟', '不联网，真机也能用'],
+      computer: ['本机后台', '只在模拟器里能用。切换后从首次引导开始，解除密码是 123456'],
+    } as Record<World['source'], [string, string]>,
+    faults: '注入故障',
     scene: '场景',
     scenes: {
       responders: ['有人响应', '6 秒后陆续有 4 个人响应'],
       nobody: ['没有人响应', '范围每 10 秒扩大一次，最远 5 英里'],
       no_location: ['拿不到位置', '求助已建立，但没法通知附近的人'],
-      offline: ['断网（注入故障）', '所有请求都失败'],
-      reply_lost: ['回复丢失（注入故障）', '后台收到了，前两次回复丢失'],
-      rejected: ['提交被拒绝（注入故障）', '后台拒绝建立求助'],
+      offline: ['断网', '所有请求都失败'],
+      reply_lost: ['超时，回复丢失', '后台收到了，前两次回复丢失'],
+      unavailable: ['后台暂时不可用（503）', '求助和响应前两次失败，然后成功'],
+      rate_limited: ['请求太多（429）', '求助第一次失败，3 秒后重试成功'],
+      rejected: ['提交被拒绝（403）', '不能建立求助'],
     } as Record<Scenario, [string, string]>,
     restart: '模拟重新打开 APP',
     reset: '全部清空，回到首次引导',
@@ -50,14 +59,23 @@ const text = {
       request: 'Receive a friend request',
     },
     quiet: 'The backend has no running call',
+    silent: 'The backend does not answer. Run npm run backend on the computer first.',
+    source: 'Backend',
+    sources: {
+      app: ['Inside the app', 'No network. Also works on a real phone'],
+      computer: ['On this computer', 'Simulator only. Switching starts over, and the PIN is 123456'],
+    } as Record<World['source'], [string, string]>,
+    faults: 'Injected faults',
     scene: 'Scenario',
     scenes: {
       responders: ['People respond', '4 people respond, starting after 6 seconds'],
       nobody: ['Nobody responds', 'The range grows every 10 seconds, up to 5 miles'],
       no_location: ['No location', 'The call exists, but nobody nearby can be notified'],
-      offline: ['Offline (injected fault)', 'Every request fails'],
-      reply_lost: ['Lost replies (injected fault)', 'The backend gets it, the first two replies vanish'],
-      rejected: ['Refused (injected fault)', 'The backend refuses the call'],
+      offline: ['Offline', 'Every request fails'],
+      reply_lost: ['Timeouts with lost replies', 'The backend gets it, the first two replies vanish'],
+      unavailable: ['Temporarily unavailable (503)', 'Calls and answers fail twice, then work'],
+      rate_limited: ['Too many requests (429)', 'A call fails once and works after 3 seconds'],
+      rejected: ['Refused (403)', 'A call cannot be created'],
     } as Record<Scenario, [string, string]>,
     restart: 'Simulate reopening the app',
     reset: 'Clear everything and start over',
@@ -69,7 +87,8 @@ export function DevPanel({
   locale,
   world,
   backend,
-  onScenario,
+  onWorld,
+  onSource,
   onRestart,
   onReset,
   onAlerts,
@@ -77,8 +96,10 @@ export function DevPanel({
 }: {
   locale: Locale;
   world: World;
-  backend: MockBackend;
-  onScenario: () => void;
+  backend: DevBackend;
+  /** The scenario changed. */
+  onWorld: () => void;
+  onSource: (source: World['source']) => void;
   onRestart: () => void;
   onReset: () => void;
   /** The received calls changed. */
@@ -88,13 +109,17 @@ export function DevPanel({
   // Developers read one of these two, whatever languages the app gains.
   const t = locale === 'zh' ? text.zh : text.en;
   const [scenario, setScenario] = useState(world.scenario);
-  const [truth, setTruth] = useState({ running: false, responders: 0, alerts: 0 });
+  const [truth, setTruth] = useState<Awaited<ReturnType<DevBackend['truth']>>>({
+    running: false,
+    responders: 0,
+    alerts: 0,
+  });
 
   const send = {
     nearby_need: () => backend.simulateAlert('need_help', false),
     nearby_now: () => backend.simulateAlert('help_now', false),
     friend: () => backend.simulateAlert('help_now', true),
-    end: async () => backend.endAlerts(),
+    end: () => backend.endAlerts(),
     request: () => backend.simulateFriendRequest(),
   };
 
@@ -105,16 +130,28 @@ export function DevPanel({
     return () => clearInterval(timer);
   }, [backend]);
 
+  const choose = (name: Scenario) => {
+    world.scenario = name;
+    setScenario(name);
+    onWorld();
+  };
+
   return (
     <Page footer={<Button label={t.close} onPress={onClose} testID="dev-close" />}>
       <Txt kind="title">{t.title}</Txt>
       <Txt kind="note">{t.note}</Txt>
       <View style={styles.truth}>
         <Txt kind="heading">{t.truth}</Txt>
-        <Txt testID={truth.running ? 'truth-running' : 'truth-quiet'}>
-          {truth.running ? t.running(truth.responders) : t.quiet}
-        </Txt>
-        <Txt testID={`truth-alerts-${truth.alerts}`}>{t.received(truth.alerts)}</Txt>
+        {truth ? (
+          <>
+            <Txt testID={truth.running ? 'truth-running' : 'truth-quiet'}>
+              {truth.running ? t.running(truth.responders) : t.quiet}
+            </Txt>
+            <Txt testID={`truth-alerts-${truth.alerts}`}>{t.received(truth.alerts)}</Txt>
+          </>
+        ) : (
+          <Txt testID="truth-silent">{t.silent}</Txt>
+        )}
       </View>
       <Button look="quiet" label={t.restart} onPress={onRestart} testID="dev-restart" />
       <Txt kind="heading">{t.incoming}</Txt>
@@ -125,31 +162,63 @@ export function DevPanel({
           label={t.send[name]}
           testID={`send-${name}`}
           onPress={() => {
-            void send[name]().then(onAlerts);
+            void send[name]().then(onAlerts, () => undefined);
             onClose();
           }}
         />
       ))}
       <Txt kind="heading">{t.scene}</Txt>
-      {scenarios.map((name) => (
-        <Pressable
+      {/* The people behind the backend on the computer always respond. */}
+      {scenarios
+        .filter((name) => name !== 'nobody' || world.source === 'app')
+        .map((name) => (
+          <Choice key={name} texts={t.scenes[name]} chosen={name === scenario} onPress={() => choose(name)} testID={`scenario-${name}`} />
+        ))}
+      <Txt kind="heading">{t.faults}</Txt>
+      {faults.map((name) => (
+        <Choice key={name} texts={t.scenes[name]} chosen={name === scenario} onPress={() => choose(name)} testID={`scenario-${name}`} />
+      ))}
+      <Txt kind="heading">{t.source}</Txt>
+      {(['app', 'computer'] as const).map((name) => (
+        <Choice
           key={name}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: name === scenario }}
-          testID={`scenario-${name}`}
+          texts={t.sources[name]}
+          chosen={name === world.source}
           onPress={() => {
-            world.scenario = name;
-            setScenario(name);
-            onScenario();
+            if (name === world.source) return;
+            onSource(name);
+            onClose();
           }}
-          style={[styles.scene, name === scenario && styles.chosen]}
-        >
-          <Txt kind="heading">{t.scenes[name][0]}</Txt>
-          <Txt kind="note">{t.scenes[name][1]}</Txt>
-        </Pressable>
+          testID={`source-${name}`}
+        />
       ))}
       <Button look="quiet" label={t.reset} onPress={onReset} testID="dev-reset" />
     </Page>
+  );
+}
+
+function Choice({
+  texts: [title, note],
+  chosen,
+  onPress,
+  testID,
+}: {
+  texts: [string, string];
+  chosen: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: chosen }}
+      testID={testID}
+      onPress={onPress}
+      style={[styles.scene, chosen && styles.chosen]}
+    >
+      <Txt kind="heading">{title}</Txt>
+      <Txt kind="note">{note}</Txt>
+    </Pressable>
   );
 }
 

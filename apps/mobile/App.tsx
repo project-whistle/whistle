@@ -5,7 +5,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { devTools } from './src/devTools';
 import { strings, StringsProvider } from './src/i18n';
 import { clearPrefs, loadPrefs, savePrefs, type Prefs } from './src/prefs';
-import { backend, createServices, forgetEverything, store, world, type Services } from './src/services';
+import type { Services } from './src/core/buildServices';
+import { backend, createServices, forgetEverything, store, world } from './src/services';
 import { AppProvider, useStore } from './src/ui/AppContext';
 import { Help } from './src/ui/Help';
 import { Backdrop } from './src/ui/Orb';
@@ -18,18 +19,14 @@ type Session = { services: Services; prefs: Prefs };
 
 /** Everything a cold start does. The developer panel can run it again. */
 async function openSession(): Promise<Session> {
-  if (devTools) await devTools.restoreScenario(store, world);
+  if (devTools) await devTools.restoreWorld(store, world);
   const prefs = await loadPrefs(store);
   const services = createServices();
-  services.help.start();
-  services.alerts.start();
+  services.start();
   return { services, prefs };
 }
 
-function closeSession({ services }: Session) {
-  services.help.dispose();
-  services.alerts.dispose();
-}
+const closeSession = ({ services }: Session) => services.dispose();
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -71,11 +68,12 @@ function Main({ session, onRestart }: MainProps) {
     const listener = AppState.addEventListener('change', (state) => {
       // "inactive" is a passing state, such as the notification shade being open.
       if (state === 'inactive') return;
-      services.help.setForeground(state === 'active');
-      services.alerts.setForeground(state === 'active');
+      services.setForeground(state === 'active');
     });
     return () => listener.remove();
   }, [services]);
+
+  const banner = t.simBanner + (devTools?.worldLabel(world, prefs.locale) ?? '');
 
   const change = (part: Partial<Prefs>) => {
     const next = { ...prefs, ...part };
@@ -89,8 +87,19 @@ function Main({ session, onRestart }: MainProps) {
         <devTools.DevPanel
           locale={prefs.locale}
           world={world}
-          backend={backend}
-          onScenario={() => void devTools?.saveScenario(store, world)}
+          backend={backend()}
+          onWorld={() => void devTools?.saveWorld(store, world)}
+          onSource={(source) =>
+            // Another backend has another account, so this starts over. Only the language stays.
+            void onRestart(async () => {
+              world.source = source;
+              await Promise.all([
+                devTools?.saveWorld(store, world),
+                forgetEverything(),
+                savePrefs(store, { locale: prefs.locale, onboarded: false, note: '' }),
+              ]);
+            })
+          }
           onRestart={() => void onRestart()}
           onReset={() => void onRestart(() => Promise.all([forgetEverything(), clearPrefs(store)]))}
           onAlerts={() => void services.alerts.refresh()}
@@ -103,6 +112,11 @@ function Main({ session, onRestart }: MainProps) {
         <Onboarding
           locale={prefs.locale}
           onLocale={(locale) => change({ locale })}
+          onSignIn={async () => {
+            await services.settings.load();
+            const settings = services.settings.getState();
+            return settings === null ? 'failed' : settings.has_disarm ? 'has_pin' : 'new';
+          }}
           onPin={async (pin) => (await services.help.savePin(pin)) === null}
           onDone={() => change({ onboarded: true })}
         />
@@ -126,12 +140,12 @@ function Main({ session, onRestart }: MainProps) {
             disabled={!devTools}
             onPress={() => setPanelOpen((open) => !open)}
             testID="sim-banner"
-            accessibilityLabel={t.simBanner}
+            accessibilityLabel={banner}
             hitSlop={10}
             style={styles.banner}
           >
             <Text style={styles.bannerText} maxFontSizeMultiplier={1.5}>
-              {t.simBanner}
+              {banner}
             </Text>
           </Pressable>
           <SafeAreaView style={styles.flex} edges={ownsBottom ? [] : ['bottom']}>
