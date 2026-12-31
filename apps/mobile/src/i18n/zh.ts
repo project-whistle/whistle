@@ -28,6 +28,8 @@ const pinErrors: Record<PinError, string> = {
 };
 
 export const zh = {
+  /** How this language is listed in the picker, in its own words. */
+  languageName: '中文',
   simBanner: '模拟测试，不会真的求助',
   not911: '哨声不能代替 911。需要警察或救护车，请直接拨打 911。',
   tabs: { whistle: '哨声', community: '社区', settings: '设置' },
@@ -70,6 +72,15 @@ export const zh = {
     siren: '哨声：模拟中，不会出声',
     lost: (time: string) => `连接断了。下面是 ${time} 的情况，正在重新连接。`,
     close: '关闭求助',
+  },
+
+  radar: {
+    north: '北',
+    east: '东',
+    south: '南',
+    west: '西',
+    me: '我',
+    note: '雷达图只表示大致方向和距离。',
   },
 
   pin: {

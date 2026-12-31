@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useSyncExternalStore } from 'react';
 import { phone, PIN } from '../../test/fakes';
 import type { HelpController } from '../core/HelpController';
-import { strings, StringsProvider } from '../i18n';
+import { locales, strings, StringsProvider } from '../i18n';
 import { Help } from './Help';
 import { NewPin } from './NewPin';
 import { ChangePinScreen } from './screens/Settings';
@@ -118,12 +118,16 @@ it('says why the PIN was not changed', async () => {
   expect(screen.getByText('现在的解除密码不对。')).toBeTruthy();
 });
 
-it('has every text in both languages', () => {
+it('has every text in every language', () => {
   const keys = (value: unknown): unknown =>
     typeof value === 'object' && value !== null
       ? Object.entries(value).map(([key, child]) => [key, keys(child)]).sort()
       : typeof value;
   const withoutPoints = ({ welcome: { points: _, ...welcome }, ...rest }: typeof zh) => ({ ...rest, welcome });
-  expect(keys(withoutPoints(strings.en))).toEqual(keys(withoutPoints(zh)));
+  for (const locale of locales) {
+    const { points } = strings[locale].welcome;
+    expect(points).toHaveLength(zh.welcome.points.length);
+    expect(keys(withoutPoints(strings[locale]))).toEqual(keys(withoutPoints(zh)));
+  }
   expect(JSON.stringify(strings.en)).not.toMatch(/[\u4e00-\u9fff]/);
 });

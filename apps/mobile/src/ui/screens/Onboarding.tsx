@@ -1,10 +1,15 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useStrings, type Locale } from '../../i18n';
-import { LanguagePicker } from '../LanguagePicker';
+import type { IconName } from '../Icon';
+import { Icon } from '../Icon';
+import { LanguageButton, LanguageScreen } from '../LanguagePicker';
 import { NewPin } from '../NewPin';
-import { Button, Page, Txt } from '../parts';
-import { color, radius, space } from '../theme';
+import { Orb } from '../Orb';
+import { Badge, Button, Page, Panel, Row, Txt } from '../parts';
+import { levelLook } from '../theme';
+
+const pointIcons: IconName[] = ['hand', 'clock', 'people'];
 
 export function Onboarding({
   locale,
@@ -18,35 +23,48 @@ export function Onboarding({
   onDone: () => void;
 }) {
   const t = useStrings();
-  const [step, setStep] = useState<'welcome' | 'sign_in' | 'pin'>('welcome');
+  const [step, setStep] = useState<'welcome' | 'language' | 'sign_in' | 'pin'>('welcome');
+
+  if (step === 'language') {
+    return <LanguageScreen locale={locale} onChange={onLocale} onClose={() => setStep('welcome')} />;
+  }
 
   if (step === 'welcome') {
     return (
-      <Page footer={<Button label={t.welcome.start} onPress={() => setStep('sign_in')} testID="welcome-start" />}>
-        <LanguagePicker locale={locale} onChange={onLocale} />
-        <Txt kind="title">{t.welcome.title}</Txt>
-        {t.welcome.points.map(([heading, body]) => (
-          <View key={heading}>
-            <Txt kind="heading">{heading}</Txt>
-            <Txt>{body}</Txt>
-          </View>
-        ))}
-        <View style={styles.box}>
-          <Txt kind="heading">{t.not911}</Txt>
-          <Txt kind="note">{t.welcome.prototype}</Txt>
+      <Page
+        footer={
+          <>
+            <Txt center style={{ fontWeight: '600' }}>{t.not911}</Txt>
+            <Button label={t.welcome.start} onPress={() => setStep('sign_in')} testID="welcome-start" />
+          </>
+        }
+      >
+        <LanguageButton onPress={() => setStep('language')} />
+        <View style={{ alignItems: 'center' }}>
+          <Orb level="help_now" size={76} halo={12}>
+            <Icon name="whistle" size={36} tint={levelLook.help_now.ink} />
+          </Orb>
         </View>
+        <Txt kind="title" center>{t.welcome.title}</Txt>
+        <Panel>
+          {t.welcome.points.map(([heading, body], i) => (
+            <Row key={heading} icon={pointIcons[i] ?? 'info'} text={heading} note={body} strong />
+          ))}
+        </Panel>
+        <Panel>
+          <Row icon="info" text={t.welcome.prototype} />
+        </Panel>
       </Page>
     );
   }
 
   if (step === 'sign_in') {
     return (
-      <Page footer={<Button label={t.signIn.action} onPress={() => setStep('pin')} testID="sign-in" />}>
-        <Txt kind="title">{t.signIn.title}</Txt>
-        <Txt>{t.signIn.body}</Txt>
-        <View style={styles.box}>
-          <Txt kind="heading">{t.signIn.name}</Txt>
-        </View>
+      <Page centered footer={<Button label={t.signIn.action} onPress={() => setStep('pin')} testID="sign-in" />}>
+        <Badge icon="person" size={96} />
+        <Txt kind="heading">{t.signIn.name}</Txt>
+        <Txt kind="title" center>{t.signIn.title}</Txt>
+        <Txt center>{t.signIn.body}</Txt>
       </Page>
     );
   }
@@ -63,7 +81,3 @@ export function Onboarding({
     />
   );
 }
-
-const styles = StyleSheet.create({
-  box: { backgroundColor: color.kerb, borderRadius: radius, padding: space.m, gap: space.s },
-});

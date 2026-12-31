@@ -1,65 +1,78 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import type { ColorValue } from 'react-native';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HelpController } from '../core/HelpController';
 import { useStrings, type Locale } from '../i18n';
-import { Page, Txt } from './parts';
+import { Icon, type IconName } from './Icon';
+import { LanguageScreen } from './LanguagePicker';
+import { Badge, Page, Txt } from './parts';
 import { ChangePinScreen, SettingsScreen } from './screens/Settings';
-import { WhistleScreen } from './screens/WhistleScreen';
+import { MIN_BOTTOM, WhistleScreen } from './screens/WhistleScreen';
 import { color } from './theme';
 
 const Tab = createBottomTabNavigator();
-const Stack = createNativeStackNavigator<{ settings: undefined; changePin: undefined }>();
+const Stack = createNativeStackNavigator<{ settings: undefined; language: undefined; changePin: undefined }>();
 
 const theme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: color.asphalt,
-    card: color.asphalt,
+    // The night sky is drawn once, behind everything.
+    background: 'transparent',
+    card: 'transparent',
     border: color.line,
-    primary: color.silver,
-    text: color.silver,
+    primary: color.text,
+    text: color.text,
   },
 };
+
+const tabIcon = (name: IconName) => ({ color: tint }: { color: ColorValue }) => <Icon name={name} size={26} tint={String(tint)} />;
 
 type Props = { controller: HelpController; locale: Locale; onLocale: (locale: Locale) => void };
 
 export function Tabs({ controller, locale, onLocale }: Props) {
   const t = useStrings();
+  const { bottom } = useSafeAreaInsets();
   return (
     <NavigationContainer theme={theme}>
       <Tab.Navigator
+        safeAreaInsets={{ bottom: Math.max(bottom, MIN_BOTTOM) }}
         screenOptions={{
           headerShown: false,
-          tabBarIconStyle: { display: 'none' },
-          tabBarLabelPosition: 'beside-icon',
-          tabBarLabelStyle: { fontSize: 17, fontWeight: '700' },
-          tabBarActiveTintColor: color.silver,
+          tabBarStyle: { borderTopWidth: 0, elevation: 0 },
+          tabBarLabelStyle: { fontSize: 12, fontWeight: '500' },
+          tabBarActiveTintColor: color.text,
           tabBarInactiveTintColor: color.dim,
         }}
       >
-        <Tab.Screen name="whistle" options={{ title: t.tabs.whistle, tabBarButtonTestID: 'tab-whistle' }}>
+        <Tab.Screen name="whistle" options={{ title: t.tabs.whistle, tabBarIcon: tabIcon('whistle'), tabBarButtonTestID: 'tab-whistle' }}>
           {() => <WhistleScreen onPress={(level) => controller.press(level)} />}
         </Tab.Screen>
-        <Tab.Screen name="community" options={{ title: t.tabs.community, tabBarButtonTestID: 'tab-community' }}>
+        <Tab.Screen name="community" options={{ title: t.tabs.community, tabBarIcon: tabIcon('people'), tabBarButtonTestID: 'tab-community' }}>
           {() => (
-            <Page>
+            <Page centered>
+              <Badge icon="people" size={96} />
               <Txt kind="title">{t.community.title}</Txt>
-              <Txt>{t.community.body}</Txt>
+              <Txt center>{t.community.body}</Txt>
             </Page>
           )}
         </Tab.Screen>
-        <Tab.Screen name="settingsTab" options={{ title: t.tabs.settings, tabBarButtonTestID: 'tab-settings' }}>
+        <Tab.Screen name="settingsTab" options={{ title: t.tabs.settings, tabBarIcon: tabIcon('settings'), tabBarButtonTestID: 'tab-settings' }}>
           {() => (
-            <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
               <Stack.Screen name="settings">
                 {({ navigation }) => (
                   <SettingsScreen
-                    locale={locale}
-                    onLocale={onLocale}
+                    onLanguage={() => navigation.navigate('language')}
                     onChangePin={() => navigation.navigate('changePin')}
                   />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="language">
+                {({ navigation }) => (
+                  <LanguageScreen locale={locale} onChange={onLocale} onClose={() => navigation.goBack()} />
                 )}
               </Stack.Screen>
               <Stack.Screen name="changePin">

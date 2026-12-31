@@ -4,6 +4,7 @@ appId: dev.whistle.prototype
 - launchApp:
     clearState: true
     clearKeychain: true
+- tapOn: { id: language }
 - tapOn: { id: locale-zh }
 - assertVisible: 模拟测试，不会真的求助
 - assertVisible: 遇到危险，叫附近的人来

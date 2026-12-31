@@ -1,39 +1,77 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Locale } from '../i18n';
-import { color, radius, space } from './theme';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { locales, strings, useStrings, type Locale } from '../i18n';
+import { Icon } from './Icon';
+import { Button, Page, Panel, Txt } from './parts';
+import { color, space, touch } from './theme';
 
-const names: [Locale, string][] = [['zh', '中文'], ['en', 'English']];
-
-export function LanguagePicker({ locale, onChange }: { locale: Locale; onChange: (locale: Locale) => void }) {
+/** A list, so there is room for many languages. Each one is written in its own language. */
+export function LanguageScreen({
+  locale,
+  onChange,
+  onClose,
+}: {
+  locale: Locale;
+  onChange: (locale: Locale) => void;
+  onClose: () => void;
+}) {
+  const t = useStrings();
   return (
-    <View style={styles.row} accessibilityRole="radiogroup">
-      {names.map(([value, name]) => (
-        <Pressable
-          key={value}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: value === locale }}
-          onPress={() => onChange(value)}
-          testID={`locale-${value}`}
-          style={[styles.option, value === locale && styles.chosen]}
-        >
-          <Text style={[styles.text, value === locale && styles.chosenText]}>{name}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <Page footer={<Button look="quiet" label={t.common.back} onPress={onClose} testID="language-back" />}>
+      <Txt kind="title">{t.settings.language}</Txt>
+      <Panel>
+        <View accessibilityRole="radiogroup">
+          {locales.map((value) => (
+            <Pressable
+              key={value}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: value === locale }}
+              onPress={() => {
+                onChange(value);
+                onClose();
+              }}
+              testID={`locale-${value}`}
+              style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+            >
+              <Txt style={[styles.name, value === locale && styles.chosen]}>{strings[value].languageName}</Txt>
+              {value === locale ? <Icon name="check" tint={color.text} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      </Panel>
+    </Page>
+  );
+}
+
+/** Shows the current language on the first page, where a wrong one must be easy to leave. */
+export function LanguageButton({ onPress }: { onPress: () => void }) {
+  const t = useStrings();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${t.settings.language}: ${t.languageName}`}
+      onPress={onPress}
+      testID="language"
+      style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
+    >
+      <Icon name="globe" size={20} tint={color.text} />
+      <Txt maxFontSizeMultiplier={1.5}>{t.languageName}</Txt>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: space.s },
-  option: {
-    minHeight: 48,
-    paddingHorizontal: space.l,
-    borderRadius: radius,
-    borderWidth: 2,
-    borderColor: color.line,
-    justifyContent: 'center',
+  option: { minHeight: touch, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.s },
+  pressed: { opacity: 0.6 },
+  name: { flex: 1, fontSize: 18, lineHeight: 26 },
+  chosen: { fontWeight: '600' },
+  pill: {
+    alignSelf: 'center',
+    minHeight: 44,
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+    backgroundColor: color.key,
   },
-  chosen: { backgroundColor: color.silver, borderColor: color.silver },
-  text: { color: color.silver, fontSize: 17, fontWeight: '600' },
-  chosenText: { color: color.ink },
 });

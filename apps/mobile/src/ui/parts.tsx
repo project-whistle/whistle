@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
-  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,17 +9,17 @@ import {
   View,
   type TextProps,
 } from 'react-native';
-import type { Level } from '../domain/types';
+import { Icon, type IconName } from './Icon';
 import { color, radius, space, touch } from './theme';
 
 type Kind = 'title' | 'heading' | 'body' | 'note';
 
-export function Txt({ kind = 'body', style, ...props }: TextProps & { kind?: Kind }) {
+export function Txt({ kind = 'body', center, style, ...props }: TextProps & { kind?: Kind; center?: boolean }) {
   return (
     <Text
       accessibilityRole={kind === 'title' ? 'header' : undefined}
       maxFontSizeMultiplier={kind === 'title' ? 1.4 : undefined}
-      style={[styles[kind], style]}
+      style={[styles[kind], center && styles.centerText, style]}
       {...props}
     />
   );
@@ -29,13 +28,13 @@ export function Txt({ kind = 'body', style, ...props }: TextProps & { kind?: Kin
 export function Button({
   label,
   onPress,
-  look = 'silver',
+  look = 'main',
   disabled,
   testID,
 }: {
   label: string;
   onPress: () => void;
-  look?: 'silver' | 'outline' | 'ink';
+  look?: 'main' | 'quiet';
   disabled?: boolean;
   testID?: string;
 }) {
@@ -46,18 +45,30 @@ export function Button({
       disabled={disabled}
       onPress={onPress}
       testID={testID}
-      style={({ pressed }) => [styles.button, buttonLook[look], (pressed || disabled) && styles.faded]}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: look === 'main' ? color.text : color.key },
+        (pressed || disabled) && styles.faded,
+      ]}
     >
-      <Text maxFontSizeMultiplier={1.5} style={[styles.buttonText, { color: look === 'silver' ? color.ink : color.silver }]}>{label}</Text>
+      <Text
+        maxFontSizeMultiplier={1.5}
+        style={[styles.buttonText, { color: look === 'main' ? color.night : color.text }]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 /** Scrolls when large text needs it. `footer` stays at the thumb. */
-export function Page({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function Page({ children, footer, centered }: { children: ReactNode; footer?: ReactNode; centered?: boolean }) {
   return (
     <View style={styles.page}>
-      <ScrollView contentContainerStyle={styles.pageContent} alwaysBounceVertical={false}>
+      <ScrollView
+        contentContainerStyle={[styles.pageContent, centered && styles.pageCentered]}
+        alwaysBounceVertical={false}
+      >
         {children}
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
@@ -65,38 +76,46 @@ export function Page({ children, footer }: { children: ReactNode; footer?: React
   );
 }
 
-/**
- * The rhythm of the whistle, drawn: short blasts for "I need help", one unbroken blast for
- * "Help me now". It tells the two levels apart without relying on colour.
- */
-export function Rhythm({ level, tint, live }: { level: Level; tint: string; live?: boolean }) {
-  const [pulse] = useState(() => new Animated.Value(1));
-  const still = useReducedMotion();
-  useEffect(() => {
-    if (!live || still) return;
-    const step = (toValue: number) =>
-      Animated.timing(pulse, { toValue, duration: level === 'help_now' ? 280 : 650, useNativeDriver: true });
-    const loop = Animated.loop(Animated.sequence([step(0.25), step(1)]));
-    loop.start();
-    return () => {
-      loop.stop();
-      pulse.setValue(1);
-    };
-  }, [live, still, level, pulse]);
+export const Panel = ({ children }: { children: ReactNode }) => <View style={styles.panel}>{children}</View>;
+
+/** One line in a panel: a round icon, a text and maybe a smaller second line. */
+export function Row({
+  icon,
+  text,
+  note,
+  dim,
+  strong,
+  end,
+}: {
+  icon: IconName;
+  text: string;
+  note?: string;
+  /** Not confirmed yet, or not real. */
+  dim?: boolean;
+  strong?: boolean;
+  end?: ReactNode;
+}) {
   return (
-    <Animated.View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.rhythm, { opacity: live ? pulse : 1 }]}
-    >
-      {(level === 'help_now' ? [0] : [0, 1, 2, 3, 4]).map((blast) => (
-        <View key={blast} style={[styles.blast, { backgroundColor: tint }]} />
-      ))}
-    </Animated.View>
+    <View style={styles.row} accessible={!end}>
+      <Badge icon={icon} dim={dim} />
+      <View style={styles.rowText}>
+        <Txt style={[dim && { color: color.dim }, strong && styles.strong]}>{text}</Txt>
+        {note ? <Txt kind="note">{note}</Txt> : null}
+      </View>
+      {end}
+    </View>
   );
 }
 
-function useReducedMotion() {
+export function Badge({ icon, dim, size = 40 }: { icon: IconName; dim?: boolean; size?: number }) {
+  return (
+    <View style={[styles.badge, { width: size, height: size, borderRadius: size / 2 }]}>
+      <Icon name={icon} size={size * 0.52} tint={dim ? color.dim : color.text} />
+    </View>
+  );
+}
+
+export function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
@@ -104,6 +123,20 @@ function useReducedMotion() {
     return () => listener.remove();
   }, []);
   return reduced;
+}
+
+/** A panel line that opens another page. */
+export function LinkRow({ onPress, testID, ...row }: { icon: IconName; text: string; note?: string; onPress: () => void; testID: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [styles.link, pressed && styles.faded]}
+    >
+      <Row {...row} strong end={<Icon name="next" size={20} tint={color.dim} />} />
+    </Pressable>
+  );
 }
 
 /** Reads a change aloud for VoiceOver and TalkBack. */
@@ -122,19 +155,21 @@ export function useLandscape() {
 }
 
 const styles = StyleSheet.create({
-  title: { color: color.silver, fontSize: 30, lineHeight: 38, fontWeight: '800' },
-  heading: { color: color.silver, fontSize: 19, lineHeight: 26, fontWeight: '700' },
-  body: { color: color.silver, fontSize: 17, lineHeight: 25 },
-  note: { color: color.dim, fontSize: 15, lineHeight: 22 },
+  title: { color: color.text, fontSize: 28, lineHeight: 37, fontWeight: '600' },
+  heading: { color: color.text, fontSize: 18, lineHeight: 25, fontWeight: '600' },
+  body: { color: color.text, fontSize: 16, lineHeight: 24 },
+  note: { color: color.dim, fontSize: 14, lineHeight: 21 },
+  centerText: { textAlign: 'center' },
+  strong: { fontWeight: '600' },
   button: {
     minHeight: touch,
-    borderRadius: radius,
+    borderRadius: touch / 2,
     paddingHorizontal: space.l,
     paddingVertical: space.m,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: { fontSize: 19, fontWeight: '700', textAlign: 'center' },
+  buttonText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
   faded: { opacity: 0.6 },
   page: { flex: 1 },
   pageContent: {
@@ -145,20 +180,18 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
   },
+  pageCentered: { alignItems: 'center', justifyContent: 'center' },
   footer: {
     paddingHorizontal: space.l,
     paddingVertical: space.m,
-    gap: space.s,
+    gap: 12,
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
   },
-  rhythm: { flexDirection: 'row', gap: 10, height: 12 },
-  blast: { flex: 1, borderRadius: 3 },
-});
-
-const buttonLook = StyleSheet.create({
-  silver: { backgroundColor: color.silver },
-  outline: { borderWidth: 2, borderColor: color.line },
-  ink: { backgroundColor: color.ink },
+  panel: { backgroundColor: color.panel, borderRadius: radius, padding: space.m, gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  rowText: { flex: 1 },
+  link: { minHeight: touch, justifyContent: 'center' },
+  badge: { backgroundColor: color.key, alignItems: 'center', justifyContent: 'center' },
 });

@@ -10,11 +10,11 @@ const config: ExpoConfig = {
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
-  backgroundColor: '#17191A',
+  backgroundColor: '#17191D',
   ios: { bundleIdentifier: id, supportsTablet: true },
   android: {
     package: id,
-    adaptiveIcon: { backgroundColor: '#D8F000', foregroundImage: './assets/adaptive-icon.png' },
+    adaptiveIcon: { backgroundColor: '#17191D', foregroundImage: './assets/adaptive-icon.png' },
     // The app requests nothing in this prototype, so drop what templates add.
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',

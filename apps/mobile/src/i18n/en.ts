@@ -16,6 +16,7 @@ const problems = {
 };
 
 export const en: Strings = {
+  languageName: 'English',
   simBanner: 'Simulation. No real call for help.',
   not911: 'Whistle does not replace 911. If you need police or an ambulance, call 911 yourself.',
   tabs: { whistle: 'Whistle', community: 'Community', settings: 'Settings' },
@@ -50,7 +51,7 @@ export const en: Strings = {
     nobody: 'No one has responded yet',
     responded: (n) => `${people(n)} responded`,
     respondedNote: 'They might come. It does not mean they are here.',
-    approach: (from, distance, n) => `${people(n)} coming from the ${directions[from]}, about ${miles(distance)} away`,
+    approach: (from, distance, n) => `${people(n)} from the ${directions[from]}, about ${miles(distance)} away`,
     accepted: 'The server accepted your call',
     notify: {
       queued: 'Notifications are waiting to go out',
@@ -67,6 +68,15 @@ export const en: Strings = {
     siren: 'Whistle sound: simulated, silent',
     lost: (time) => `Connection lost. This is how things were at ${time}. Reconnecting.`,
     close: 'Stop calling for help',
+  },
+
+  radar: {
+    north: 'N',
+    east: 'E',
+    south: 'S',
+    west: 'W',
+    me: 'You',
+    note: 'The radar shows rough directions and distances only.',
   },
 
   pin: {

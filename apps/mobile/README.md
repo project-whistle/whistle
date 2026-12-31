@@ -31,6 +31,12 @@ The end-to-end flows use the developer panel, so the app must be a debug build o
 `EXPO_PUBLIC_WHISTLE_DEV_TOOLS=1`. Tap the banner at the top of the app to open the panel.
 Without that variable, a release build leaves out the panel and the fault injection.
 
+## Add a language
+
+No screen contains text of its own. Copy `src/i18n/en.ts`, translate it, then add it to `strings` in
+`src/i18n/index.tsx` and to `supportedLocales` in `app.config.ts`. The type check reports anything
+missing, and the picker lists the new language by itself.
+
 ## How it is put together
 
 | Folder | What it holds |

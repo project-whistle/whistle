@@ -66,7 +66,8 @@ export function DevPanel({
   onReset: () => void;
   onClose: () => void;
 }) {
-  const t = text[locale];
+  // Developers read one of these two, whatever languages the app gains.
+  const t = locale === 'zh' ? text.zh : text.en;
   const [scenario, setScenario] = useState(world.scenario);
   const [truth, setTruth] = useState({ running: false, responders: 0 });
 
@@ -87,7 +88,7 @@ export function DevPanel({
           {truth.running ? t.running(truth.responders) : t.quiet}
         </Txt>
       </View>
-      <Button look="outline" label={t.restart} onPress={onRestart} testID="dev-restart" />
+      <Button look="quiet" label={t.restart} onPress={onRestart} testID="dev-restart" />
       <Txt kind="heading">{t.scene}</Txt>
       {scenarios.map((name) => (
         <Pressable
@@ -106,13 +107,13 @@ export function DevPanel({
           <Txt kind="note">{t.scenes[name][1]}</Txt>
         </Pressable>
       ))}
-      <Button look="outline" label={t.reset} onPress={onReset} testID="dev-reset" />
+      <Button look="quiet" label={t.reset} onPress={onReset} testID="dev-reset" />
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  truth: { backgroundColor: color.kerb, borderRadius: radius, padding: space.m, gap: space.s },
-  scene: { borderWidth: 2, borderColor: color.line, borderRadius: radius, padding: space.m },
-  chosen: { borderColor: color.silver },
+  truth: { backgroundColor: color.panel, borderRadius: radius, padding: space.m, gap: space.s },
+  scene: { borderWidth: 1.5, borderColor: color.line, borderRadius: radius, padding: space.m },
+  chosen: { borderColor: color.text },
 });

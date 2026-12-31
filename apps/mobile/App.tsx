@@ -8,6 +8,7 @@ import { strings, StringsProvider } from './src/i18n';
 import { clearPrefs, loadPrefs, savePrefs, type Prefs } from './src/prefs';
 import { backend, createController, store, world } from './src/services';
 import { Help } from './src/ui/Help';
+import { Backdrop } from './src/ui/Orb';
 import { Onboarding } from './src/ui/screens/Onboarding';
 import { Tabs } from './src/ui/Tabs';
 import { color, space } from './src/ui/theme';
@@ -101,27 +102,26 @@ function Main({ session, onRestart }: { session: Session; onRestart: () => Promi
     return <Tabs controller={controller} locale={prefs.locale} onLocale={(locale) => change({ locale })} />;
   };
 
-  // The tab bar and the countdown colour the area under the home indicator themselves.
-  const ownsBottom = prefs.onboarded && !panelOpen && (help.phase === 'idle' || help.phase === 'countdown');
+  // The tab bar leaves room for the home indicator itself.
+  const ownsBottom = prefs.onboarded && !panelOpen && help.phase === 'idle';
 
   return (
     <StringsProvider value={t}>
-      <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+      <Backdrop />
+      <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
         <Pressable
           disabled={!devTools}
           onPress={() => setPanelOpen((open) => !open)}
           testID="sim-banner"
           accessibilityLabel={t.simBanner}
+          hitSlop={10}
           style={styles.banner}
         >
           <Text style={styles.bannerText} maxFontSizeMultiplier={1.5}>
             {t.simBanner}
           </Text>
         </Pressable>
-        <SafeAreaView
-          style={styles.root}
-          edges={ownsBottom ? [] : ['bottom']}
-        >
+        <SafeAreaView style={styles.flex} edges={ownsBottom ? [] : ['bottom']}>
           {content()}
         </SafeAreaView>
       </SafeAreaView>
@@ -130,7 +130,16 @@ function Main({ session, onRestart }: { session: Session; onRestart: () => Promi
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.asphalt },
-  banner: { backgroundColor: color.silver, paddingVertical: 6, paddingHorizontal: space.m },
-  bannerText: { color: color.ink, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  root: { flex: 1, backgroundColor: color.night },
+  flex: { flex: 1 },
+  banner: {
+    alignSelf: 'center',
+    backgroundColor: color.key,
+    borderRadius: 99,
+    paddingVertical: 5,
+    paddingHorizontal: 14,
+    marginVertical: 6,
+    marginHorizontal: space.m,
+  },
+  bannerText: { color: color.text, fontSize: 13, lineHeight: 18, fontWeight: '500', textAlign: 'center' },
 });

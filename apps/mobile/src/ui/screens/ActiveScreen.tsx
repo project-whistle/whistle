@@ -1,66 +1,90 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { HelpState } from '../../core/helpState';
 import { useStrings } from '../../i18n';
-import { Button, Page, Rhythm, Txt, useAnnounce } from '../parts';
+import { Button, Panel, Row, Txt, useAnnounce, useLandscape } from '../parts';
 import { PinPad } from '../PinPad';
-import { color, levelColor, radius, space } from '../theme';
+import { Radar } from '../Radar';
+import { color, radius, space } from '../theme';
 
 type Active = Extract<HelpState, { phase: 'active' }>;
 
 export function ActiveScreen({ state, onClose }: { state: Active; onClose: () => void }) {
   const t = useStrings();
+  const landscape = useLandscape();
+  const { width, height } = useWindowDimensions();
   const { event, connected, syncedAt } = state;
   const { responder_count: count, radius_mi: miles, location_status: location } = event;
   const headline = count > 0 ? t.active.responded(count) : t.active.nobody;
   const nobodyReachable = miles === null && location !== 'unavailable';
+  const notified = event.notification_state === 'accepted';
   useAnnounce(headline);
 
+  const radar = (
+    <Radar
+      level={event.level}
+      approach={event.approach}
+      calling={connected && miles !== null}
+      size={landscape ? Math.min(height - 110, width * 0.42) : Math.min(width - 48, Math.max(height * 0.33, 250), 420)}
+    />
+  );
+  const close = <Button look="quiet" label={t.active.close} onPress={onClose} testID="close-help" />;
+
   return (
-    <Page footer={<Button look="outline" label={t.active.close} onPress={onClose} testID="close-help" />}>
-      <Rhythm level={event.level} tint={levelColor[event.level]} live={connected} />
-      <Txt kind="heading" testID="active">
-        {t.active.title(event.level)}
-      </Txt>
-
-      {connected ? null : <Notice text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
-      {location === 'unavailable' ? <Notice text={t.active.locationMissing} testID="no-location" /> : null}
-      {nobodyReachable ? <Notice text={t.active.noFriends} testID="no-friends" /> : null}
-
-      <View style={styles.responders}>
-        <Text style={styles.count} testID="responders" maxFontSizeMultiplier={1.1}>
-          {headline}
-        </Text>
-        {event.approach.map((group) => (
-          <Txt key={group.from} kind="heading">
-            {t.active.approach(group.from, group.distance_mi, group.count)}
+    <View style={[styles.screen, landscape && styles.wide]}>
+      {landscape ? <View style={styles.radarSide}>{radar}</View> : null}
+      <View style={styles.flex}>
+        <ScrollView contentContainerStyle={styles.content} alwaysBounceVertical={false}>
+          <Txt style={styles.level} testID="active">
+            {t.active.title(event.level)}
           </Txt>
-        ))}
-        {count > 0 ? <Txt kind="note">{t.active.respondedNote}</Txt> : null}
-      </View>
+          {connected ? null : <Notice text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
+          {location === 'unavailable' ? <Notice text={t.active.locationMissing} testID="no-location" /> : null}
+          {nobodyReachable ? <Notice text={t.active.noFriends} testID="no-friends" /> : null}
+          {landscape ? null : radar}
 
-      <View style={styles.facts}>
-        <Fact done text={t.active.accepted} />
-        <Fact
-          done={event.notification_state === 'accepted'}
-          text={t.active.notify[event.notification_state]}
-        />
-        {miles === null ? null : (
-          <Fact
-            done={event.notification_state === 'accepted'}
-            text={t.active.radius(miles)}
-            note={count < 10 && miles < 5 ? t.active.widening : undefined}
-          />
-        )}
-        {location === 'unavailable' ? null : (
-          <Fact
-            done={location === 'fresh'}
-            text={location === 'fresh' ? t.active.locationFresh : t.active.locationStale}
-          />
-        )}
-        <Fact text={t.active.siren} />
+          <View style={styles.responders}>
+            <Text style={styles.count} testID="responders" maxFontSizeMultiplier={1.2}>
+              {headline}
+            </Text>
+            {event.approach.map((group) => (
+              <Txt key={group.from} style={styles.centered}>
+                {t.active.approach(group.from, group.distance_mi, group.count)}
+              </Txt>
+            ))}
+            {count > 0 ? (
+              <Txt kind="note" style={styles.centered}>
+                {t.active.respondedNote}
+              </Txt>
+            ) : null}
+          </View>
+
+          <Panel>
+            <Row icon="check" text={t.active.accepted} />
+            <Row icon="bell" dim={!notified} text={t.active.notify[event.notification_state]} />
+            {miles === null ? null : (
+              <Row
+                icon="people"
+                dim={!notified}
+                text={t.active.radius(miles)}
+                note={count < 10 && miles < 5 ? t.active.widening : undefined}
+              />
+            )}
+            {location === 'unavailable' ? null : (
+              <Row
+                icon="pin"
+                dim={location !== 'fresh'}
+                text={location === 'fresh' ? t.active.locationFresh : t.active.locationStale}
+              />
+            )}
+            <Row icon="sound" dim text={t.active.siren} />
+          </Panel>
+          <Txt kind="note" style={styles.centered}>
+            {event.approach.length > 0 ? `${t.radar.note}\n${t.not911}` : t.not911}
+          </Txt>
+        </ScrollView>
+        <View style={styles.footer}>{close}</View>
       </View>
-      <Txt kind="note">{t.not911}</Txt>
-    </Page>
+    </View>
   );
 }
 
@@ -83,20 +107,8 @@ export function PinScreen({
       busy={checking}
       message={checking ? t.pin.checking : error && t.pin.errors[error]}
       onDone={onPin}
-      footer={<Button look="outline" label={t.pin.keepGoing} onPress={onBack} disabled={checking} testID="keep-calling" />}
+      footer={<Button look="quiet" label={t.pin.keepGoing} onPress={onBack} disabled={checking} testID="keep-calling" />}
     />
-  );
-}
-
-function Fact({ text, note, done }: { text: string; note?: string; done?: boolean }) {
-  return (
-    <View style={styles.fact} accessible>
-      <View style={[styles.mark, done && styles.markDone]} />
-      <View style={styles.factText}>
-        <Txt>{text}</Txt>
-        {note ? <Txt kind="note">{note}</Txt> : null}
-      </View>
-    </View>
   );
 }
 
@@ -114,13 +126,29 @@ const clockTime = (time: number) => {
 };
 
 const styles = StyleSheet.create({
-  responders: { gap: space.s, paddingVertical: space.m },
-  count: { color: color.silver, fontSize: 44, lineHeight: 52, fontWeight: '900' },
-  facts: { gap: space.m, backgroundColor: color.kerb, borderRadius: radius, padding: space.m },
-  fact: { flexDirection: 'row', gap: 12 },
-  factText: { flex: 1 },
-  mark: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: color.dim, marginTop: 7 },
-  markDone: { backgroundColor: color.silver, borderColor: color.silver },
-  notice: { backgroundColor: color.silver, borderRadius: radius, padding: space.m },
-  noticeText: { color: color.ink, fontWeight: '700' },
+  screen: { flex: 1 },
+  wide: { flexDirection: 'row' },
+  flex: { flex: 1 },
+  radarSide: { justifyContent: 'center', paddingLeft: space.l },
+  content: {
+    padding: space.l,
+    paddingTop: space.s,
+    gap: 12,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 640,
+  },
+  level: { textAlign: 'center', color: color.dim },
+  responders: { gap: 4, alignItems: 'center' },
+  count: { color: color.text, fontSize: 28, lineHeight: 37, fontWeight: '600', textAlign: 'center' },
+  centered: { textAlign: 'center' },
+  footer: {
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  notice: { backgroundColor: color.text, borderRadius: radius, paddingVertical: 14, paddingHorizontal: 18 },
+  noticeText: { color: color.night, fontWeight: '600', textAlign: 'center' },
 });

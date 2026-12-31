@@ -1,42 +1,23 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
 import type { PinError } from '../../core/helpState';
-import { useStrings, type Locale } from '../../i18n';
-import { LanguagePicker } from '../LanguagePicker';
+import { useStrings } from '../../i18n';
 import { NewPin } from '../NewPin';
-import { Button, Page, Txt } from '../parts';
+import { Badge, Button, LinkRow, Page, Panel, Row, Txt } from '../parts';
 import { PinPad } from '../PinPad';
-import { color, radius, space, touch } from '../theme';
 
-export function SettingsScreen({
-  locale,
-  onLocale,
-  onChangePin,
-}: {
-  locale: Locale;
-  onLocale: (locale: Locale) => void;
-  onChangePin: () => void;
-}) {
+export function SettingsScreen({ onLanguage, onChangePin }: { onLanguage: () => void; onChangePin: () => void }) {
   const t = useStrings();
   return (
     <Page>
       <Txt kind="title">{t.settings.title}</Txt>
-      <Txt kind="heading">{t.settings.language}</Txt>
-      <LanguagePicker locale={locale} onChange={onLocale} />
-      <Pressable
-        accessibilityRole="button"
-        onPress={onChangePin}
-        testID="change-pin"
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      >
-        <Txt kind="heading">{t.settings.pin}</Txt>
-        <Txt kind="note">{t.settings.pinHint}</Txt>
-      </Pressable>
-      <View style={styles.about}>
-        <Txt kind="heading">{t.settings.about}</Txt>
-        <Txt kind="note">{t.settings.aboutBody}</Txt>
-        <Txt kind="note">{t.not911}</Txt>
-      </View>
+      <Panel>
+        <LinkRow icon="globe" text={t.settings.language} note={t.languageName} onPress={onLanguage} testID="language" />
+        <LinkRow icon="lock" text={t.settings.pin} note={t.settings.pinHint} onPress={onChangePin} testID="change-pin" />
+      </Panel>
+      <Panel>
+        <Row icon="info" text={t.settings.about} note={t.settings.aboutBody} strong />
+        <Row icon="alert" text={t.not911} />
+      </Panel>
     </Page>
   );
 }
@@ -55,11 +36,12 @@ export function ChangePinScreen({
 
   if (result) {
     return (
-      <Page footer={<Button label={t.changePin.done} onPress={onClose} testID="change-pin-done" />}>
-        <Txt kind="title" testID={result === 'saved' ? 'change-pin-saved' : 'change-pin-failed'}>
+      <Page centered footer={<Button label={t.changePin.done} onPress={onClose} testID="change-pin-done" />}>
+        <Badge icon={result === 'saved' ? 'check' : 'alert'} size={96} />
+        <Txt kind="title" center testID={result === 'saved' ? 'change-pin-saved' : 'change-pin-failed'}>
           {result === 'saved' ? t.changePin.saved : t.changePin.failed}
         </Txt>
-        {result === 'saved' ? null : <Txt>{t.changePin.reasons[result]}</Txt>}
+        {result === 'saved' ? null : <Txt center>{t.changePin.reasons[result]}</Txt>}
       </Page>
     );
   }
@@ -68,7 +50,7 @@ export function ChangePinScreen({
       <PinPad
         title={t.changePin.current}
         onDone={setCurrent}
-        footer={<Button look="outline" label={t.common.back} onPress={onClose} testID="change-pin-back" />}
+        footer={<Button look="quiet" label={t.common.back} onPress={onClose} testID="change-pin-back" />}
       />
     );
   }
@@ -83,16 +65,3 @@ export function ChangePinScreen({
     />
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    minHeight: touch,
-    backgroundColor: color.kerb,
-    borderRadius: radius,
-    padding: space.m,
-    marginTop: space.s,
-    gap: 2,
-  },
-  pressed: { backgroundColor: color.line },
-  about: { gap: space.s, marginTop: space.m },
-});

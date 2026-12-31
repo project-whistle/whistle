@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useStrings } from '../i18n';
+import { Icon } from './Icon';
 import { Txt, useAnnounce, useLandscape } from './parts';
-import { color, radius, space } from './theme';
+import { color, space } from './theme';
 
 const LENGTH = 6;
 const rows = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', 'delete']];
@@ -29,6 +30,9 @@ export function PinPad({
   const t = useStrings();
   const [pin, setPin] = useState('');
   const landscape = useLandscape();
+  const { width, height } = useWindowDimensions();
+  const size = landscape ? Math.min(64, height * 0.165) : Math.min(82, height * 0.098, width * 0.23);
+  const round = { width: size, height: size, borderRadius: size / 2 };
   useAnnounce(message ?? title);
 
   const press = (key: string) => {
@@ -47,7 +51,7 @@ export function PinPad({
           <View key={i} style={[styles.dot, (busy || i < pin.length) && styles.dotOn]} />
         ))}
       </View>
-      <Txt style={styles.message} testID="pin-message" maxFontSizeMultiplier={1.5}>
+      <Txt center style={styles.message} testID="pin-message" maxFontSizeMultiplier={1.5}>
         {message ?? ' '}
       </Txt>
     </View>
@@ -56,7 +60,7 @@ export function PinPad({
     <View key={i} style={styles.row}>
       {row.map((key) =>
         key === '' ? (
-          <View key="empty" style={styles.space} />
+          <View key="empty" style={round} />
         ) : (
           <Pressable
             key={key}
@@ -64,11 +68,15 @@ export function PinPad({
             accessibilityLabel={key === 'delete' ? t.common.delete : key}
             onPress={() => press(key)}
             testID={`pin-${key}`}
-            style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+            style={({ pressed }) => [styles.key, round, pressed && styles.keyPressed]}
           >
-            <Text style={styles.keyText} maxFontSizeMultiplier={1.3}>
-              {key === 'delete' ? '⌫' : key}
-            </Text>
+            {key === 'delete' ? (
+              <Icon name="delete" size={28} tint={color.text} />
+            ) : (
+              <Text style={styles.keyText} maxFontSizeMultiplier={1.3}>
+                {key}
+              </Text>
+            )}
           </Pressable>
         ),
       )}
@@ -79,8 +87,8 @@ export function PinPad({
     <View style={[styles.page, landscape && styles.pageWide]}>
       <View style={styles.side}>
         <ScrollView contentContainerStyle={styles.head} alwaysBounceVertical={false}>
-          <Txt kind="title" maxFontSizeMultiplier={1.1}>{title}</Txt>
-          {body ? <Txt kind="note">{body}</Txt> : null}
+          <Txt kind="title" center maxFontSizeMultiplier={1.1}>{title}</Txt>
+          {body ? <Txt kind="note" center>{body}</Txt> : null}
         </ScrollView>
         {progress}
         {landscape ? footer : null}
@@ -109,22 +117,18 @@ const styles = StyleSheet.create({
   },
   pageWide: { flexDirection: 'row', gap: space.xl, maxWidth: 1000, paddingVertical: space.m },
   side: { flex: 1 },
-  head: { gap: space.s, paddingBottom: space.m },
-  dots: { flexDirection: 'row', gap: space.m, alignSelf: 'flex-start' },
-  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: color.dim },
-  dotOn: { backgroundColor: color.silver, borderColor: color.silver },
-  message: { fontWeight: '700', marginTop: space.s },
-  keys: { gap: space.s },
-  row: { flexDirection: 'row', gap: space.s },
-  space: { flex: 1 },
+  head: { flexGrow: 1, justifyContent: 'center', gap: space.s, paddingBottom: space.m },
+  dots: { flexDirection: 'row', gap: space.m, alignSelf: 'center' },
+  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: color.dim },
+  dotOn: { backgroundColor: color.text, borderColor: color.text },
+  message: { fontWeight: '600', marginTop: 12 },
+  keys: { gap: 12, flexGrow: 0 },
+  row: { flexDirection: 'row', justifyContent: 'center', gap: space.l },
   key: {
-    flex: 1,
-    minHeight: 64,
-    borderRadius: radius,
-    backgroundColor: color.kerb,
+    backgroundColor: color.key,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  keyPressed: { backgroundColor: color.line },
-  keyText: { color: color.silver, fontSize: 28, fontWeight: '600' },
+  keyPressed: { backgroundColor: color.pressed },
+  keyText: { color: color.text, fontSize: 30, fontWeight: '400' },
 });
