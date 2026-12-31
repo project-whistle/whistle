@@ -101,7 +101,8 @@ describe('asking for help', () => {
   });
 
   it('keeps friends-only when there are no friends', async () => {
-    const device = await phone({ scenario: 'no_friends' });
+    const device = await phone();
+    await device.settle(device.services.settings.change({ mode: 'A' }));
     await device.callForHelp();
     await device.clock.advance(60_000);
     expect(device.creates()[0]!.body).toMatchObject({ mode: 'A' });
@@ -130,6 +131,7 @@ describe('asking for help', () => {
     const device = await phone();
     await device.callForHelp();
     device.help.setForeground(false);
+    device.services.alerts.setForeground(false);
     await device.clock.advance(4_000);
     const reads = () => device.requests.filter((r) => r.method === 'GET').length;
     const before = reads();

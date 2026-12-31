@@ -30,6 +30,7 @@ npm run e2e   # needs Maestro and the app installed in a running simulator
 The end-to-end flows use the developer panel, so the app must be a debug build or be built with
 `EXPO_PUBLIC_WHISTLE_DEV_TOOLS=1`. Tap the banner at the top of the app to open the panel.
 Without that variable, a release build leaves out the panel and the fault injection.
+The panel can also let an invented person nearby, or a test friend, call for help.
 
 ## Add a language
 
@@ -42,7 +43,7 @@ missing, and the picker lists the new language by itself.
 | Folder | What it holds |
 |---|---|
 | `src/ui` | Screens. They only draw state and pass on taps. |
-| `src/core` | The help flow as a plain TypeScript state machine, with an injected clock. |
+| `src/core` | Calling for help, answering others, friends and settings, in plain TypeScript with an injected clock. |
 | `src/api` | The app API (contract 0.1) and strict checks on every reply. |
 | `src/mock` | A stand-in backend that runs inside the app. |
 | `src/adapters` | Interfaces for what the phone provides. Only secure storage is real. |

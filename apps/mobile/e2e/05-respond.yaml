@@ -1,0 +1,19 @@
+appId: dev.whistle.prototype
+name: Someone nearby calls, "I might go", simulated directions, the end
+---
+- runFlow: steps/fresh.yaml
+- runFlow: { file: steps/dev.yaml, env: { BUTTON: send-nearby_now } }
+- extendedWaitUntil: { visible: { id: alert-notice }, timeout: 15000 }
+- assertVisible: { id: call-need_help }
+- assertVisible: { id: call-help_now }
+- tapOn: { id: open-alert }
+- extendedWaitUntil: { visible: { id: alert-approx }, timeout: 5000 }
+- tapOn: { id: might-go }
+- extendedWaitUntil: { visible: { id: alert-exact }, timeout: 10000 }
+- tapOn: { id: navigate }
+- extendedWaitUntil: { visible: { id: stop-navigation }, timeout: 5000 }
+- runFlow: { file: steps/dev.yaml, env: { BUTTON: send-end } }
+- extendedWaitUntil: { visible: { id: alert-ended }, timeout: 15000 }
+- assertNotVisible: { id: alert-exact }
+- tapOn: { id: alert-done }
+- assertVisible: { id: call-need_help }

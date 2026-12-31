@@ -1,5 +1,31 @@
-import type { CreateEvent, ExactLocation, NotifySettings, OwnEvent, PinChange } from '../domain/types';
-import { asAccepted, asNotifySettings, asOwnEvent, BadDataError, record } from './decode';
+import type {
+  Alert,
+  CreateEvent,
+  Direction,
+  ExactLocation,
+  Friend,
+  FriendChange,
+  FriendRequest,
+  Invite,
+  Nearby,
+  OwnEvent,
+  PinChange,
+  Settings,
+  SettingsChange,
+} from '../domain/types';
+import {
+  asAccepted,
+  asAlert,
+  asFriend,
+  asFriendRequest,
+  asInvite,
+  asNearby,
+  asOwnEvent,
+  asPage,
+  asSettings,
+  BadDataError,
+  record,
+} from './decode';
 import { TransportError, type HttpRequest, type Transport } from './transport';
 
 export type ApiErrorKind = 'offline' | 'timeout' | 'bad_data' | 'http';
@@ -22,14 +48,32 @@ export class ApiError extends Error {
 }
 
 export interface WhistleApi {
-  getSettings(): Promise<NotifySettings>;
+  getSettings(): Promise<Settings>;
+  changeSettings(version: number, change: SettingsChange, key: string): Promise<Settings>;
   setPin(change: PinChange, key: string): Promise<void>;
   getActiveEvent(): Promise<OwnEvent | null>;
   getEvent(id: string): Promise<OwnEvent>;
   createEvent(input: CreateEvent, key: string): Promise<OwnEvent>;
   updateLocation(id: string, seq: number, location: ExactLocation, key: string): Promise<void>;
   disarm(id: string, pin: string, key: string): Promise<void>;
+
+  getAlerts(): Promise<Alert[]>;
+  getAlert(id: string): Promise<Alert>;
+  respond(id: string, note: string | null, key: string): Promise<Alert>;
+  reportApproach(id: string, from: Direction, miles: number, key: string): Promise<void>;
+  getNearby(): Promise<Nearby>;
+
+  getFriends(): Promise<Friend[]>;
+  getFriendRequests(): Promise<FriendRequest[]>;
+  createInvite(key: string): Promise<Invite>;
+  requestFriend(code: string, key: string): Promise<void>;
+  decideRequest(id: string, decision: 'accept' | 'decline', key: string): Promise<void>;
+  changeFriend(id: string, change: FriendChange, key: string): Promise<void>;
+  deleteFriend(id: string, key: string): Promise<void>;
 }
+
+/** Lists come in pages of 50. This many pages is far beyond any real list. */
+const MAX_PAGES = 20;
 
 export function createWhistleApi(transport: Transport): WhistleApi {
   async function call(request: HttpRequest): Promise<unknown> {
@@ -65,10 +109,29 @@ export function createWhistleApi(transport: Transport): WhistleApi {
     }
   }
 
+  async function list<T>(path: string, read: (item: unknown) => T): Promise<T[]> {
+    const items: T[] = [];
+    let cursor: string | null = null;
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const query: string = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+      const data = await call({ method: 'GET', path: path + query });
+      const page = decode(() => asPage(data, read));
+      items.push(...page.items);
+      cursor = page.next;
+      if (cursor === null) break;
+    }
+    return items;
+  }
+
   return {
     async getSettings() {
       const data = await call({ method: 'GET', path: '/me' });
-      return decode(() => asNotifySettings(record(data).settings));
+      return decode(() => asSettings(record(data).settings));
+    },
+    async changeSettings(version, change, idempotencyKey) {
+      const body = { expected_version: version, ...change };
+      const data = await call({ method: 'PATCH', path: '/me/settings', body, idempotencyKey });
+      return decode(() => asSettings(data));
     },
     async setPin(change, idempotencyKey) {
       await call({ method: 'PUT', path: '/me/disarm', body: change, idempotencyKey });
@@ -101,6 +164,45 @@ export function createWhistleApi(transport: Transport): WhistleApi {
         idempotencyKey,
       });
       decode(() => asAccepted(data));
+    },
+
+    getAlerts: () => list('/alerts', asAlert),
+    async getAlert(id) {
+      const data = await call({ method: 'GET', path: `/events/${id}` });
+      return decode(() => asAlert(data));
+    },
+    async respond(id, note, idempotencyKey) {
+      const body = note ? { action: 'might_go', note } : { action: 'might_go' };
+      const data = await call({ method: 'POST', path: `/events/${id}/responses`, body, idempotencyKey });
+      return decode(() => asAlert(data));
+    },
+    async reportApproach(id, from, miles, idempotencyKey) {
+      const body = { from, distance_mi: miles };
+      await call({ method: 'PUT', path: `/events/${id}/approach`, body, idempotencyKey });
+    },
+    async getNearby() {
+      const data = await call({ method: 'GET', path: '/community/nearby' });
+      return decode(() => asNearby(data));
+    },
+
+    getFriends: () => list('/friends', asFriend),
+    getFriendRequests: () => list('/friends/requests', asFriendRequest),
+    async createInvite(idempotencyKey) {
+      const data = await call({ method: 'POST', path: '/friends/invites', body: {}, idempotencyKey });
+      return decode(() => asInvite(data));
+    },
+    async requestFriend(code, idempotencyKey) {
+      await call({ method: 'POST', path: '/friends/requests', body: { invite_code: code }, idempotencyKey });
+    },
+    async decideRequest(id, decision, idempotencyKey) {
+      const path = `/friends/requests/${id}/decision`;
+      await call({ method: 'POST', path, body: { decision }, idempotencyKey });
+    },
+    async changeFriend(id, body, idempotencyKey) {
+      await call({ method: 'PATCH', path: `/friends/${id}`, body, idempotencyKey });
+    },
+    async deleteFriend(id, idempotencyKey) {
+      await call({ method: 'DELETE', path: `/friends/${id}`, idempotencyKey });
     },
   };
 }
