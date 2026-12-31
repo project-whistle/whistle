@@ -23,12 +23,11 @@ export class ApiError extends Error {
 
 export interface WhistleApi {
   getSettings(): Promise<NotifySettings>;
-  setPins(change: PinChange, key: string): Promise<void>;
+  setPin(change: PinChange, key: string): Promise<void>;
   getActiveEvent(): Promise<OwnEvent | null>;
   getEvent(id: string): Promise<OwnEvent>;
   createEvent(input: CreateEvent, key: string): Promise<OwnEvent>;
   updateLocation(id: string, seq: number, location: ExactLocation, key: string): Promise<void>;
-  /** Resolves the same way for the real and the decoy PIN. */
   disarm(id: string, pin: string, key: string): Promise<void>;
 }
 
@@ -71,7 +70,7 @@ export function createWhistleApi(transport: Transport): WhistleApi {
       const data = await call({ method: 'GET', path: '/me' });
       return decode(() => asNotifySettings(record(data).settings));
     },
-    async setPins(change, idempotencyKey) {
+    async setPin(change, idempotencyKey) {
       await call({ method: 'PUT', path: '/me/disarm', body: change, idempotencyKey });
     },
     async getActiveEvent() {

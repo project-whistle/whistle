@@ -2,23 +2,23 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useStrings, type Locale } from '../../i18n';
 import { LanguagePicker } from '../LanguagePicker';
-import { NewPins } from '../NewPins';
+import { NewPin } from '../NewPin';
 import { Button, Page, Txt } from '../parts';
 import { color, radius, space } from '../theme';
 
 export function Onboarding({
   locale,
   onLocale,
-  onPins,
+  onPin,
   onDone,
 }: {
   locale: Locale;
   onLocale: (locale: Locale) => void;
-  onPins: (pin: string, decoy: string | null) => Promise<boolean>;
+  onPin: (pin: string) => Promise<boolean>;
   onDone: () => void;
 }) {
   const t = useStrings();
-  const [step, setStep] = useState<'welcome' | 'sign_in' | 'pins'>('welcome');
+  const [step, setStep] = useState<'welcome' | 'sign_in' | 'pin'>('welcome');
 
   if (step === 'welcome') {
     return (
@@ -41,7 +41,7 @@ export function Onboarding({
 
   if (step === 'sign_in') {
     return (
-      <Page footer={<Button label={t.signIn.action} onPress={() => setStep('pins')} testID="sign-in" />}>
+      <Page footer={<Button label={t.signIn.action} onPress={() => setStep('pin')} testID="sign-in" />}>
         <Txt kind="title">{t.signIn.title}</Txt>
         <Txt>{t.signIn.body}</Txt>
         <View style={styles.box}>
@@ -52,11 +52,11 @@ export function Onboarding({
   }
 
   return (
-    <NewPins
-      title={t.setPin.realTitle}
-      body={t.setPin.realBody}
-      onDone={async (pin, decoy) => {
-        const saved = await onPins(pin, decoy);
+    <NewPin
+      title={t.setPin.title}
+      body={t.setPin.body}
+      onDone={async (pin) => {
+        const saved = await onPin(pin);
         if (saved) onDone();
         return saved;
       }}

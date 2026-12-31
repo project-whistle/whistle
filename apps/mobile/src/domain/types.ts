@@ -43,4 +43,4 @@ export type CreateEvent = {
   silent: boolean;
 };
 
-export type PinChange = { current_pin?: string; pin: string; decoy_pin: string | null };
+export type PinChange = { current_pin?: string; pin: string };

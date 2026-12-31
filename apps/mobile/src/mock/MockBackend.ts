@@ -13,7 +13,7 @@ type StoredEvent = {
   located: boolean;
 };
 
-type Data = { pins: { real: string; decoy: string | null } | null; event: StoredEvent | null };
+type Data = { pin: string | null; event: StoredEvent | null };
 
 const STORE_KEY = 'mock_backend';
 const LATENCY_MS = 350;
@@ -29,11 +29,11 @@ const arrivals: ({ afterS: number } & Approach)[] = [
  * A stand-in for the backend that lives inside the app, with invented people only.
  *
  * It remembers its event across restarts, like a real server would, so that reopening the
- * app can be tried out. It keeps no coordinates. The PINs it stores are test values that the
- * app itself never keeps.
+ * app can be tried out. It keeps no coordinates. The PIN it stores is a test value that
+ * the app itself never keeps.
  */
 export class MockBackend implements Transport {
-  private data: Data = { pins: null, event: null };
+  private data: Data = { pin: null, event: null };
   private loaded: Promise<void> | null = null;
   private wrongPins: number[] = [];
 
@@ -52,7 +52,7 @@ export class MockBackend implements Transport {
   }
 
   async reset(): Promise<void> {
-    this.data = { pins: null, event: null };
+    this.data = { pin: null, event: null };
     this.loaded = Promise.resolve();
     this.wrongPins = [];
     await this.store.remove(STORE_KEY);
@@ -68,7 +68,7 @@ export class MockBackend implements Transport {
     if (method === 'GET' && path === '/me') {
       return ok({ settings: { mode: this.mode(), friend_radius_mi: 5, silent: false } });
     }
-    if (method === 'PUT' && path === '/me/disarm') return this.setPins(request.body as PinChange);
+    if (method === 'PUT' && path === '/me/disarm') return this.setPin(request.body as PinChange);
     if (method === 'GET' && path === '/events/active') return ok(event && this.view(event));
     if (method === 'POST' && path === '/events') {
       return this.create(request.body as CreateEvent, request.idempotencyKey!);
@@ -103,25 +103,22 @@ export class MockBackend implements Transport {
     return ok(this.view(event), 201);
   }
 
-  private async setPins(change: PinChange): Promise<HttpResponse> {
+  private async setPin(change: PinChange): Promise<HttpResponse> {
     if (this.data.event) return fail(409, 'REVISION_CONFLICT');
-    if (!/^\d{6}$/.test(change.pin) || change.pin === change.decoy_pin) return fail(400, 'INVALID_INPUT');
-    if (this.data.pins) {
-      const refused = this.checkAttempt(change.current_pin === this.data.pins.real);
+    if (!/^\d{6}$/.test(change.pin)) return fail(400, 'INVALID_INPUT');
+    if (this.data.pin) {
+      const refused = this.checkAttempt(change.current_pin === this.data.pin);
       if (refused) return refused;
     }
-    this.data.pins = { real: change.pin, decoy: change.decoy_pin };
+    this.data.pin = change.pin;
     await this.save();
-    return ok({ has_disarm: true, has_decoy: change.decoy_pin !== null });
+    return ok({ has_disarm: true, has_decoy: false });
   }
 
-  /** The two PINs get the same answer. Only what happens behind it differs. */
   private async disarm(pin: string): Promise<HttpResponse> {
-    const { pins } = this.data;
-    const real = pins !== null && pin === pins.real;
-    const refused = this.checkAttempt(real || (pins !== null && pins.decoy !== null && pin === pins.decoy));
+    const refused = this.checkAttempt(pin === this.data.pin);
     if (refused) return refused;
-    if (real) this.data.event = null;
+    this.data.event = null;
     await this.save();
     return ok({ accepted: true });
   }

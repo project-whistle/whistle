@@ -65,8 +65,7 @@ export function Tabs({ controller, locale, onLocale }: Props) {
               <Stack.Screen name="changePin">
                 {({ navigation }) => (
                   <ChangePinScreen
-                    onCurrent={(pin) => controller.confirmCurrentPin(pin)}
-                    onSave={(change) => controller.savePins(change)}
+                    onSave={(pin, current) => controller.savePin(pin, current)}
                     onClose={() => navigation.goBack()}
                   />
                 )}

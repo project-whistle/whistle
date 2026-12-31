@@ -1,4 +1,4 @@
-import { DECOY, phone, REAL } from '../../test/fakes';
+import { phone, PIN } from '../../test/fakes';
 
 const phase = (device: Awaited<ReturnType<typeof phone>>) => device.help.getState().phase;
 
@@ -142,167 +142,81 @@ describe('asking for help', () => {
 });
 
 describe('closing', () => {
-  it('looks exactly the same for the real and the decoy PIN, at every moment', async () => {
-    const trace = async (pin: string) => {
-      const device = await phone();
-      await device.callForHelp();
-      const seen: string[] = [];
-      device.help.subscribe(() => seen.push(`${device.clock.now()} ${JSON.stringify(device.help.getState())}`));
-      device.help.openDisarm();
-      void device.help.submitPin(pin);
-      await device.clock.advance(120_000);
-      return { seen, running: (await device.backend.truth()).running, sirenStops: device.siren.stop.mock.calls.length };
-    };
-    const real = await trace(REAL);
-    const decoy = await trace(DECOY);
-    expect(real.running).toBe(false);
-    expect(decoy.running).toBe(true);
-    expect(decoy.seen).toEqual(real.seen);
-    expect(decoy.sirenStops).toBe(real.sirenStops);
-    expect(real.seen.at(-1)).toContain('"phase":"idle"');
+  it('ends the event with the right PIN, and stays closed after a restart', async () => {
+    const device = await phone();
+    await device.callForHelp();
+    await device.enterPin(PIN);
+    expect(phase(device)).toBe('idle');
+    expect((await device.backend.truth()).running).toBe(false);
+    expect(device.siren.stop).toHaveBeenCalledTimes(1);
+    await device.relaunch();
+    expect(phase(device)).toBe('idle');
+    await device.callForHelp();
+    expect(phase(device)).toBe('active');
+    expect(device.creates()).toHaveLength(2);
   });
 
-  it('also looks the same when a status update lands during the PIN check', async () => {
-    const times = await Promise.all(
-      [REAL, DECOY].map(async (pin) => {
-        const device = await phone();
-        await device.callForHelp();
-        // 300 ms before the next status request goes out.
-        await device.clock.advance(3_000 - 1_300 - 300);
-        const start = device.clock.now();
-        device.help.openDisarm();
-        void device.help.submitPin(pin);
-        let closedAfter = -1;
-        device.help.subscribe(() => {
-          if (phase(device) === 'idle' && closedAfter < 0) closedAfter = device.clock.now() - start;
-        });
-        await device.clock.advance(10_000);
-        return closedAfter;
-      }),
-    );
-    expect(times[0]).toBeGreaterThan(0);
-    expect(times[0]).toBe(times[1]);
-  });
-
-  it('refuses a wrong PIN and stays open', async () => {
+  it('refuses a wrong PIN and keeps calling', async () => {
     const device = await phone();
     await device.callForHelp();
     await device.enterPin('000000');
     expect(device.help.getState()).toMatchObject({ phase: 'active', disarm: { step: 'entering', error: 'wrong' } });
+    expect((await device.backend.truth()).running).toBe(true);
   });
 
-  it('gives both PINs the same message when offline', async () => {
-    for (const pin of [REAL, DECOY]) {
-      const device = await phone();
-      await device.callForHelp();
-      device.world.scenario = 'offline';
-      device.help.openDisarm();
-      void device.help.submitPin(pin);
-      await device.clock.advance(10_000);
-      expect(device.help.getState()).toMatchObject({
-        phase: 'active',
-        disarm: { step: 'entering', error: 'unconfirmed' },
-      });
-    }
+  it('does not claim to be closed when offline', async () => {
+    const device = await phone();
+    await device.callForHelp();
+    device.world.scenario = 'offline';
+    device.help.openDisarm();
+    void device.help.submitPin(PIN);
+    await device.clock.advance(10_000);
+    expect(device.help.getState()).toMatchObject({
+      phase: 'active',
+      disarm: { step: 'entering', error: 'unconfirmed' },
+    });
   });
 
   it('limits guesses', async () => {
     const device = await phone();
     await device.callForHelp();
-    for (let i = 0; i < 6; i++) {
-      void device.help.submitPin('000000');
-      await device.enterPin('000000');
-    }
+    for (let i = 0; i < 6; i++) await device.enterPin('000000');
     expect(device.help.getState()).toMatchObject({ disarm: { error: 'too_many' } });
   });
-});
 
-describe('after the decoy PIN', () => {
-  const closedWithDecoy = async () => {
+  it('sends the position while calling, and stops once closed', async () => {
     const device = await phone();
     await device.callForHelp();
-    await device.enterPin(DECOY);
-    expect(phase(device)).toBe('idle');
-    return device;
-  };
-
-  it('shows the normal screen after a restart, a resume and a reconnect', async () => {
-    const device = await closedWithDecoy();
-    const seen: string[] = [];
-    await device.relaunch();
-    device.help.subscribe(() => seen.push(phase(device)));
-    device.help.setForeground(false);
-    await device.clock.advance(5_000);
-    device.help.setForeground(true);
-    await device.clock.advance(60_000);
-    device.world.scenario = 'offline';
-    await device.relaunch();
-    await device.clock.advance(60_000);
-    device.world.scenario = 'responders';
-    await device.clock.advance(60_000);
-    expect(phase(device)).toBe('idle');
-    expect(seen).toEqual([]);
-    expect((await device.backend.truth()).running).toBe(true);
-  });
-
-  it('keeps sending the position', async () => {
-    const device = await closedWithDecoy();
-    await device.relaunch();
-    device.requests.length = 0;
+    const sent = () => device.requests.filter((r) => r.path.endsWith('/location')).length;
     await device.clock.advance(46_000);
-    expect(device.requests.filter((r) => r.path.endsWith('/location'))).toHaveLength(3);
-  });
-
-  it('stores the event id only', async () => {
-    const device = await closedWithDecoy();
-    const saved = device.store.values.get('closed_event');
-    expect(saved).toMatch(/^id-\d+$/);
-  });
-
-  it('reconnects to the same event when help is pressed again', async () => {
-    const device = await closedWithDecoy();
-    await device.relaunch();
-    device.requests.length = 0;
-    device.help.press('need_help');
-    await device.clock.advance(5_000);
-    expect(phase(device)).toBe('active');
-    expect(device.creates()).toHaveLength(0);
-  });
-
-  it('ends for real when the real PIN is entered in settings', async () => {
-    const device = await closedWithDecoy();
-    void device.help.confirmCurrentPin(REAL);
-    await device.clock.advance(2_000);
-    expect((await device.backend.truth()).running).toBe(false);
-    expect(device.help.inspect().maskedEventId).toBeNull();
-    const saved = device.help.savePins({ current: REAL, pin: '112233', decoy: null });
-    await device.clock.advance(1_000);
-    expect(await saved).toBe(true);
-  });
-
-  it('gives a plain failure when the decoy or a wrong PIN is used in settings', async () => {
-    for (const pin of [DECOY, '000000']) {
-      const device = await closedWithDecoy();
-      void device.help.confirmCurrentPin(pin);
-      await device.clock.advance(2_000);
-      const saved = device.help.savePins({ current: pin, pin: '112233', decoy: null });
-      await device.clock.advance(1_000);
-      expect(await saved).toBe(false);
-      expect(phase(device)).toBe('idle');
-      expect((await device.backend.truth()).running).toBe(true);
-    }
+    expect(sent()).toBe(3);
+    await device.enterPin(PIN);
+    await device.clock.advance(60_000);
+    expect(sent()).toBe(3);
   });
 });
 
-it('starts fresh after the real PIN', async () => {
-  const device = await phone();
-  await device.callForHelp();
-  await device.enterPin(REAL);
-  await device.clock.advance(1_000);
-  await device.relaunch();
-  expect(phase(device)).toBe('idle');
-  expect(device.store.values.has('closed_event')).toBe(false);
-  await device.callForHelp();
-  expect(phase(device)).toBe('active');
-  expect(device.creates()).toHaveLength(2);
+describe('changing the PIN', () => {
+  const change = async (device: Awaited<ReturnType<typeof phone>>, current: string) => {
+    const result = device.help.savePin('112233', current);
+    await device.clock.advance(1_000);
+    return result;
+  };
+
+  it('needs the current PIN, and then only the new one works', async () => {
+    const device = await phone();
+    expect(await change(device, '000000')).toBe('wrong');
+    expect(await change(device, PIN)).toBeNull();
+    await device.callForHelp();
+    await device.enterPin(PIN);
+    expect(phase(device)).toBe('active');
+    await device.enterPin('112233');
+    expect(phase(device)).toBe('idle');
+  });
+
+  it('reports a missing connection', async () => {
+    const device = await phone();
+    device.world.scenario = 'offline';
+    expect(await change(device, PIN)).toBe('unconfirmed');
+  });
 });

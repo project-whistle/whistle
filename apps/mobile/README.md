@@ -43,6 +43,5 @@ Without that variable, a release build leaves out the panel and the fault inject
 | `src/dev` | Developer panel and fault injection. |
 | `e2e` | Maestro flows shared by both platforms. |
 
-Two rules shape the code. The app never claims more than it knows: an unconfirmed request is shown
-as unconfirmed, and "responded" is never shown as "arrived". And after an accepted PIN the screen
-must not hint at whether the call for help is still running.
+One rule shapes the code: the app never claims more than it knows. An unconfirmed request is shown
+as unconfirmed, and "responded" is never shown as "arrived".

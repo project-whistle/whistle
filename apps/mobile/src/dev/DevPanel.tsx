@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { HelpController } from '../core/HelpController';
 import type { Locale } from '../i18n';
 import type { MockBackend } from '../mock/MockBackend';
 import { scenarios, type Scenario, type World } from '../mock/scenarios';
@@ -14,7 +13,6 @@ const text = {
     truth: '真实情况',
     running: (n: number) => `后台有求助在进行，${n} 人响应`,
     quiet: '后台没有求助',
-    masked: '伪装状态：界面显示已关闭，求助仍在继续',
     scene: '场景',
     scenes: {
       responders: ['有人响应', '6 秒后陆续有 4 个人响应'],
@@ -35,7 +33,6 @@ const text = {
     truth: 'What is really happening',
     running: (n: number) => `The backend has a running call, ${n} responded`,
     quiet: 'The backend has no running call',
-    masked: 'Decoy state: looks closed, but the call continues',
     scene: 'Scenario',
     scenes: {
       responders: ['People respond', '4 people respond, starting after 6 seconds'],
@@ -56,7 +53,6 @@ export function DevPanel({
   locale,
   world,
   backend,
-  controller,
   onScenario,
   onRestart,
   onReset,
@@ -65,7 +61,6 @@ export function DevPanel({
   locale: Locale;
   world: World;
   backend: MockBackend;
-  controller: HelpController;
   onScenario: () => void;
   onRestart: () => void;
   onReset: () => void;
@@ -73,17 +68,14 @@ export function DevPanel({
 }) {
   const t = text[locale];
   const [scenario, setScenario] = useState(world.scenario);
-  const [truth, setTruth] = useState({ running: false, responders: 0, masked: false });
+  const [truth, setTruth] = useState({ running: false, responders: 0 });
 
   useEffect(() => {
-    const read = async () => {
-      const now = await backend.truth();
-      setTruth({ ...now, masked: now.running && controller.inspect().maskedEventId !== null });
-    };
+    const read = async () => setTruth(await backend.truth());
     void read();
     const timer = setInterval(() => void read(), 500);
     return () => clearInterval(timer);
-  }, [backend, controller]);
+  }, [backend]);
 
   return (
     <Page footer={<Button label={t.close} onPress={onClose} testID="dev-close" />}>
@@ -94,7 +86,6 @@ export function DevPanel({
         <Txt testID={truth.running ? 'truth-running' : 'truth-quiet'}>
           {truth.running ? t.running(truth.responders) : t.quiet}
         </Txt>
-        {truth.masked ? <Txt testID="truth-masked">{t.masked}</Txt> : null}
       </View>
       <Button look="outline" label={t.restart} onPress={onRestart} testID="dev-restart" />
       <Txt kind="heading">{t.scene}</Txt>

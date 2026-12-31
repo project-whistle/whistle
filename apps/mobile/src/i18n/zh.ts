@@ -96,15 +96,12 @@ export const zh = {
     action: '进入',
   },
   setPin: {
-    realTitle: '设置解除密码',
-    realBody: '关闭求助时要输入它，别人抢走手机也关不掉。请用测试数字，不要用你的常用密码。',
-    decoyTitle: '再设一个假密码',
-    decoyBody: '被人逼着关闭时输入它。屏幕看起来已经关了，求助其实还在继续。',
+    title: '设置解除密码',
+    body: '关闭求助时要输入它，别人抢走手机也关不掉。请用测试数字，不要用你的常用密码。',
+    testOnly: '请用测试数字，不要用你的常用密码。',
     again: '再输入一次',
     mismatch: '两次输入不一样，请重新设置',
-    same: '不能和解除密码一样',
     failed: '没有保存成功，请再试一次',
-    skip: '先不设',
     saving: '正在保存',
   },
 
@@ -120,10 +117,13 @@ export const zh = {
   changePin: {
     current: '输入现在的解除密码',
     next: '输入新的解除密码',
-    nextHint: '可以和原来的一样。',
     saved: '密码已更新',
     failed: '没有更新',
-    failedBody: '请检查现在的解除密码，过一会儿再试。',
+    reasons: {
+      wrong: '现在的解除密码不对。',
+      too_many: '试的次数太多，请等一分钟再试。',
+      unconfirmed: '没有连上，请再试一次。',
+    } as Record<PinError, string>,
     done: '完成',
   },
 };

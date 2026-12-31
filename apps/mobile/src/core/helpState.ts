@@ -9,10 +9,6 @@ export type Disarm =
   | { step: 'entering'; error: PinError | null }
   | { step: 'checking' };
 
-/**
- * What the person sees. "Looks closed but still calling" is on purpose not a state here:
- * it is plain `idle`, so no screen can give it away. HelpController tracks it privately.
- */
 export type HelpState =
   | { phase: 'idle' }
   | { phase: 'countdown'; level: Level; endsAt: number }
@@ -72,9 +68,6 @@ export function reduceHelp(state: HelpState, action: HelpAction): HelpState {
         : state;
     case 'synced': {
       if (state.phase !== 'active' || action.event.id !== state.event.id) return state;
-      // While a PIN is being checked, nothing but the PIN answer may move the screen.
-      // Otherwise the real PIN could close it sooner than the decoy PIN does.
-      if (state.disarm.step === 'checking') return state;
       if (action.event.status === 'ended') return idle;
       const event = action.event.revision >= state.event.revision ? action.event : state.event;
       return { ...state, event, syncedAt: action.at, connected: true };

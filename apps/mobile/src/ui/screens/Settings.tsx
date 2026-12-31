@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import type { PinError } from '../../core/helpState';
 import { useStrings, type Locale } from '../../i18n';
 import { LanguagePicker } from '../LanguagePicker';
-import { NewPins } from '../NewPins';
+import { NewPin } from '../NewPin';
 import { Button, Page, Txt } from '../parts';
 import { PinPad } from '../PinPad';
 import { color, radius, space, touch } from '../theme';
@@ -40,55 +41,46 @@ export function SettingsScreen({
   );
 }
 
-/** Every failure reads the same here, so this page never hints at a running event. */
 export function ChangePinScreen({
-  onCurrent,
   onSave,
   onClose,
 }: {
-  onCurrent: (pin: string) => Promise<void>;
-  onSave: (change: { current: string; pin: string; decoy: string | null }) => Promise<boolean>;
+  /** null means saved. */
+  onSave: (pin: string, current: string) => Promise<PinError | null>;
   onClose: () => void;
 }) {
   const t = useStrings();
-  const [step, setStep] = useState<'current' | 'checking' | 'next' | 'saved' | 'failed'>('current');
-  const [current, setCurrent] = useState('');
+  const [current, setCurrent] = useState<string | null>(null);
+  const [result, setResult] = useState<PinError | 'saved' | null>(null);
 
-  if (step === 'current' || step === 'checking') {
+  if (result) {
+    return (
+      <Page footer={<Button label={t.changePin.done} onPress={onClose} testID="change-pin-done" />}>
+        <Txt kind="title" testID={result === 'saved' ? 'change-pin-saved' : 'change-pin-failed'}>
+          {result === 'saved' ? t.changePin.saved : t.changePin.failed}
+        </Txt>
+        {result === 'saved' ? null : <Txt>{t.changePin.reasons[result]}</Txt>}
+      </Page>
+    );
+  }
+  if (current === null) {
     return (
       <PinPad
         title={t.changePin.current}
-        busy={step === 'checking'}
-        message={step === 'checking' ? t.pin.checking : null}
-        onDone={async (pin) => {
-          setCurrent(pin);
-          setStep('checking');
-          await onCurrent(pin);
-          setStep('next');
-        }}
+        onDone={setCurrent}
         footer={<Button look="outline" label={t.common.back} onPress={onClose} testID="change-pin-back" />}
       />
     );
   }
-  if (step === 'next') {
-    return (
-      <NewPins
-        title={t.changePin.next}
-        body={t.changePin.nextHint}
-        onDone={async (pin, decoy) => {
-          setStep((await onSave({ current, pin, decoy })) ? 'saved' : 'failed');
-          return true;
-        }}
-      />
-    );
-  }
   return (
-    <Page footer={<Button label={t.changePin.done} onPress={onClose} testID="change-pin-done" />}>
-      <Txt kind="title" testID={`change-pin-${step}`}>
-        {t.changePin[step]}
-      </Txt>
-      {step === 'failed' ? <Txt>{t.changePin.failedBody}</Txt> : null}
-    </Page>
+    <NewPin
+      title={t.changePin.next}
+      body={t.setPin.testOnly}
+      onDone={async (pin) => {
+        setResult((await onSave(pin, current)) ?? 'saved');
+        return true;
+      }}
+    />
   );
 }
 

@@ -54,8 +54,7 @@ export class MemoryStore implements KeyValueStore {
   remove = async (key: string) => void this.values.delete(key);
 }
 
-export const REAL = '135790';
-export const DECOY = '246801';
+export const PIN = '135790';
 
 /** A phone with a mock backend. `relaunch` keeps storage and the backend, like a real restart. */
 export async function phone(world: World = { scenario: 'responders' }) {
@@ -73,11 +72,10 @@ export async function phone(world: World = { scenario: 'responders' }) {
     },
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
-  const launch = async () => {
+  const launch = () => {
     const controller = new HelpController({
       api: createWhistleApi(transport),
       clock,
-      store,
       siren,
       newId,
       location: {
@@ -87,7 +85,7 @@ export async function phone(world: World = { scenario: 'responders' }) {
             : { lat: 0, lng: 0, accuracy_m: 10, captured_at: new Date(clock.now()).toISOString() },
       },
     });
-    await controller.start();
+    controller.start();
     return controller;
   };
 
@@ -98,10 +96,10 @@ export async function phone(world: World = { scenario: 'responders' }) {
     backend,
     requests,
     siren,
-    help: await launch(),
+    help: launch(),
     async relaunch() {
       device.help.dispose();
-      device.help = await launch();
+      device.help = launch();
       await clock.advance(1_000);
     },
     creates: () => requests.filter((r) => r.method === 'POST' && r.path === '/events'),
@@ -116,9 +114,9 @@ export async function phone(world: World = { scenario: 'responders' }) {
     },
   };
 
-  const set = device.help.savePins({ pin: REAL, decoy: DECOY });
+  const set = device.help.savePin(PIN);
   await clock.advance(1_000);
-  if (!(await set) && world.scenario !== 'offline') throw new Error('PIN setup failed');
+  if ((await set) !== null && world.scenario !== 'offline') throw new Error('PIN setup failed');
   requests.length = 0;
   return device;
 }

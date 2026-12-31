@@ -30,4 +30,4 @@ const siren: SirenAdapter = { start: () => undefined, stop: () => undefined };
 const transport: Transport = devTools ? devTools.withFaults(backend, systemClock, world) : backend;
 
 export const createController = () =>
-  new HelpController({ api: createWhistleApi(transport), clock: systemClock, store, location, siren, newId });
+  new HelpController({ api: createWhistleApi(transport), clock: systemClock, location, siren, newId });

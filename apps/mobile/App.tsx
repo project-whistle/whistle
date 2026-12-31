@@ -2,7 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { MASK_KEY, type HelpController } from './src/core/HelpController';
+import type { HelpController } from './src/core/HelpController';
 import { devTools } from './src/devTools';
 import { strings, StringsProvider } from './src/i18n';
 import { clearPrefs, loadPrefs, savePrefs, type Prefs } from './src/prefs';
@@ -19,7 +19,7 @@ async function openSession(): Promise<Session> {
   if (devTools) await devTools.restoreScenario(store, world);
   const prefs = await loadPrefs(store);
   const controller = createController();
-  await controller.start();
+  controller.start();
   return { controller, prefs };
 }
 
@@ -76,12 +76,11 @@ function Main({ session, onRestart }: { session: Session; onRestart: () => Promi
           locale={prefs.locale}
           world={world}
           backend={backend}
-          controller={controller}
           onScenario={() => void devTools?.saveScenario(store, world)}
           onRestart={() => void onRestart()}
           onReset={async () => {
             controller.dispose();
-            await Promise.all([backend.reset(), clearPrefs(store), store.remove(MASK_KEY)]);
+            await Promise.all([backend.reset(), clearPrefs(store)]);
             await onRestart();
           }}
           onClose={() => setPanelOpen(false)}
@@ -93,7 +92,7 @@ function Main({ session, onRestart }: { session: Session; onRestart: () => Promi
         <Onboarding
           locale={prefs.locale}
           onLocale={(locale) => change({ locale })}
-          onPins={(pin, decoy) => controller.savePins({ pin, decoy })}
+          onPin={async (pin) => (await controller.savePin(pin)) === null}
           onDone={() => change({ onboarded: true })}
         />
       );

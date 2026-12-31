@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useSyncExternalStore } from 'react';
-import { DECOY, phone, REAL } from '../../test/fakes';
+import { phone, PIN } from '../../test/fakes';
 import type { HelpController } from '../core/HelpController';
 import { strings, StringsProvider } from '../i18n';
 import { Help } from './Help';
-import { NewPins } from './NewPins';
+import { NewPin } from './NewPin';
 import { ChangePinScreen } from './screens/Settings';
 import { WhistleScreen } from './screens/WhistleScreen';
 
@@ -67,27 +67,14 @@ it('says that a missing location stops notifications', async () => {
   expect(screen.queryByText(zh.active.noFriends)).toBeNull();
 });
 
-it('draws the same screens for the real and the decoy PIN, before and after a restart', async () => {
-  const pictures = async (pin: string) => {
-    const device = await open();
-    await fireEvent.press(screen.getByText('需要帮助'));
-    await pass(device, 5_000);
-    await fireEvent.press(screen.getByTestId('close-help'));
-    await type(pin);
-    const seen: string[] = [];
-    for (let i = 0; i < 20; i++) {
-      seen.push(JSON.stringify(screen.toJSON()));
-      await pass(device, 100);
-    }
-    await screen.unmount();
-    await device.relaunch();
-    await render(<Screen controller={device.help} />);
-    await pass(device, 30_000);
-    seen.push(JSON.stringify(screen.toJSON()));
-    await screen.unmount();
-    return seen;
-  };
-  expect(await pictures(DECOY)).toEqual(await pictures(REAL));
+it('goes back to the main screen after the right PIN', async () => {
+  const device = await open();
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  await fireEvent.press(screen.getByTestId('close-help'));
+  await type(PIN);
+  await pass(device, 1_000);
+  expect(screen.getByText('快来救我')).toBeTruthy();
 });
 
 it('shows a wrong PIN without closing', async () => {
@@ -100,51 +87,35 @@ it('shows a wrong PIN without closing', async () => {
   expect(screen.getByText('密码不对，再试一次')).toBeTruthy();
 });
 
-describe('choosing PINs', () => {
-  const setup = async () => {
-    const onDone = jest.fn(async (_pin: string, _decoy: string | null) => true);
-    await render(
-      <StringsProvider value={zh}>
-        <NewPins title="标题" body="说明" onDone={onDone} />
-      </StringsProvider>,
-    );
-    return onDone;
-  };
-
-  it('needs the same PIN twice and a different decoy', async () => {
-    const onDone = await setup();
-    await type('111222');
-    await type('111223');
-    expect(screen.getByText(zh.setPin.mismatch)).toBeTruthy();
-    await type('111222');
-    await type('111222');
-    await type('111222');
-    expect(screen.getByText(zh.setPin.same)).toBeTruthy();
-    await type('333444');
-    await type('333444');
-    expect(onDone).toHaveBeenCalledWith('111222', '333444');
-  });
-
-  it('can skip the decoy', async () => {
-    const onDone = await setup();
-    await type('111222');
-    await type('111222');
-    await fireEvent.press(screen.getByTestId('skip-decoy'));
-    expect(onDone).toHaveBeenCalledWith('111222', null);
-  });
-});
-
-it('moves on after any current PIN and gives one plain failure at the end', async () => {
+it('needs the same new PIN twice', async () => {
+  const onDone = jest.fn(async (_pin: string) => true);
   await render(
     <StringsProvider value={zh}>
-      <ChangePinScreen onCurrent={async () => undefined} onSave={async () => false} onClose={() => undefined} />
+      <NewPin title="标题" body="说明" onDone={onDone} />
+    </StringsProvider>,
+  );
+  await type('111222');
+  await type('111223');
+  expect(screen.getByText(zh.setPin.mismatch)).toBeTruthy();
+  expect(onDone).not.toHaveBeenCalled();
+  await type('111222');
+  await type('111222');
+  expect(onDone).toHaveBeenCalledWith('111222');
+});
+
+it('says why the PIN was not changed', async () => {
+  const onSave = jest.fn(async (_pin: string, _current: string) => 'wrong' as const);
+  await render(
+    <StringsProvider value={zh}>
+      <ChangePinScreen onSave={onSave} onClose={() => undefined} />
     </StringsProvider>,
   );
   await type('000000');
   await type('111222');
   await type('111222');
-  await fireEvent.press(screen.getByTestId('skip-decoy'));
+  expect(onSave).toHaveBeenCalledWith('111222', '000000');
   expect(screen.getByText('没有更新')).toBeTruthy();
+  expect(screen.getByText('现在的解除密码不对。')).toBeTruthy();
 });
 
 it('has every text in both languages', () => {

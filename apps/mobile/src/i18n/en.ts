@@ -97,15 +97,12 @@ export const en: Strings = {
     action: 'Continue',
   },
   setPin: {
-    realTitle: 'Set your PIN',
-    realBody: 'You need it to stop a call, so someone who grabs your phone cannot. Use test digits, not a PIN you really use.',
-    decoyTitle: 'Add a decoy PIN',
-    decoyBody: 'Enter it if someone forces you to stop. The screen looks closed, but the call for help continues.',
+    title: 'Set your PIN',
+    body: 'You need it to stop a call, so someone who grabs your phone cannot. Use test digits, not a PIN you really use.',
+    testOnly: 'Use test digits, not a PIN you really use.',
     again: 'Enter it again',
     mismatch: 'Those did not match. Start again',
-    same: 'It must differ from your PIN',
     failed: 'Not saved. Try again',
-    skip: 'Not now',
     saving: 'Saving',
   },
 
@@ -121,10 +118,13 @@ export const en: Strings = {
   changePin: {
     current: 'Enter your current PIN',
     next: 'Enter your new PIN',
-    nextHint: 'It can be the same as before.',
     saved: 'PIN updated',
     failed: 'Not updated',
-    failedBody: 'Check your current PIN and try again in a while.',
+    reasons: {
+      wrong: 'Your current PIN was wrong.',
+      too_many: 'Too many tries. Wait one minute and try again.',
+      unconfirmed: 'No connection. Try again.',
+    },
     done: 'Done',
   },
 };

@@ -58,5 +58,5 @@ it('keeps the error code and Retry-After, and knows which results are unclear', 
 
 it('turns an unexpected crash below it into an unclear result', async () => {
   const broken = createWhistleApi({ send: () => Promise.reject(new Error('disk')) });
-  expect(await error(broken.setPins({ pin: '111222', decoy_pin: null }, 'k'))).toMatchObject({ outcomeUnknown: true });
+  expect(await error(broken.setPin({ pin: '111222' }, 'k'))).toMatchObject({ outcomeUnknown: true });
 });
