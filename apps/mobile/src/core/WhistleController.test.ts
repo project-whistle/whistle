@@ -2,41 +2,83 @@ import config from '../../app.config';
 import { phone, PIN } from '../../test/fakes';
 import { codeFrom, inviteLink, SCHEME } from './inviteLink';
 
-it('keeps calling until the call is closed, and touches no network', async () => {
+it('sounds until the call is closed, also while the phone is locked, and touches no network', async () => {
   const device = await phone();
   const { whistle } = device.services;
   await device.callForHelp();
   const before = device.requests.length;
-  void whistle.blow('help');
+  void whistle.blow('help', 'need_help', 'on');
   await device.clock.advance(100);
-  expect(device.whistle.play).toHaveBeenCalledWith('call', 0);
+  expect(device.whistle.play).toHaveBeenCalledWith('need_help', null);
   expect(device.requests.length).toBe(before);
-  await device.clock.advance(60_000);
+  device.services.setForeground(false);
+  await device.clock.advance(10 * 60_000);
   expect(whistle.getState().sounding).not.toBeNull();
+  device.services.setForeground(true);
   await device.enterPin(PIN);
   expect(whistle.getState().sounding).toBeNull();
   expect(device.whistle.stop).toHaveBeenCalled();
 });
 
-it('says when the phone is turned down or cannot play', async () => {
+it('limits guesses of the PIN, also across a restart', async () => {
+  const device = await phone();
+  const guess = (pin: string) => device.services.whistle.stopWithPin(pin);
+  for (let i = 0; i < 5; i++) expect(await guess('000000')).toBe('wrong');
+  expect(await guess(PIN)).toBe('too_many');
+  await device.relaunch();
+  expect(await guess(PIN)).toBe('too_many');
+  await device.clock.advance(60_000);
+  expect(await guess(PIN)).toBeNull();
+  // A new PIN counts as soon as the backend has it.
+  await device.settle(device.help.savePin('246802', PIN));
+  expect(await guess(PIN)).toBe('wrong');
+  expect(await guess('246802')).toBeNull();
+});
+
+it('of a helper stops when the call is over, even with the phone in a pocket', async () => {
+  const device = await phone();
+  const { whistle, alerts } = device.services;
+  await device.backend.simulateAlert('help_now', false);
+  await device.clock.advance(10_000);
+  alerts.open(alerts.getState().items[0]!.alert.id);
+  await device.clock.advance(1_000);
+  await device.settle(alerts.respond(null));
+  await whistle.blow('alert', 'coming', 'on');
+  device.services.setForeground(false);
+  await device.clock.advance(60_000);
+  expect(whistle.getState().sounding).not.toBeNull();
+  await device.backend.endAlerts();
+  await device.clock.advance(20_000);
+  expect(whistle.getState().sounding).toBeNull();
+  // Then nothing keeps the app asking any longer.
+  await device.clock.advance(5_000);
+  const before = device.requests.length;
+  await device.clock.advance(120_000);
+  expect(device.requests).toHaveLength(before);
+});
+
+it('says when nobody else can hear it', async () => {
   const device = await phone();
   const { whistle } = device.services;
-  device.whistle.play.mockResolvedValueOnce(0.1);
-  await whistle.blow('try');
+  const blow = () => whistle.blow('try', 'coming', 'on');
+  device.whistle.play.mockResolvedValueOnce({ volume: 0.1, headphones: false });
+  await blow();
   expect(whistle.getState()).toMatchObject({ sounding: { place: 'try' }, problem: { kind: 'quiet' } });
+  device.whistle.play.mockResolvedValueOnce({ volume: 1, headphones: true });
+  await blow();
+  expect(whistle.getState()).toMatchObject({ sounding: { place: 'try' }, problem: { kind: 'headphones' } });
   device.whistle.play.mockRejectedValueOnce(new Error('no sound'));
-  await whistle.blow('try');
+  await blow();
   expect(whistle.getState()).toMatchObject({ sounding: null, problem: { kind: 'failed' } });
 });
 
-it('falls silent when the app is left, and when the person starts an own call', async () => {
+it('knows when it was stopped on the lock screen, and stops for an own call', async () => {
   const device = await phone();
   const { whistle } = device.services;
-  await whistle.blow('help');
-  device.services.setForeground(false);
+  await whistle.blow('try', 'coming', 'on');
+  device.whistle.stopOutside();
   expect(whistle.getState().sounding).toBeNull();
-  device.services.setForeground(true);
-  await whistle.blow('try');
+  await whistle.blow('try', 'coming', 'on');
   device.help.press('help_now');
   expect(whistle.getState().sounding).toBeNull();
 });

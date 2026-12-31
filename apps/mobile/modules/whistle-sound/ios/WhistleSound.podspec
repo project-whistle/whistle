@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name = 'WhistleSound'
   s.version = '0.1.0'
-  s.summary = 'Plays the two whistles of the app'
+  s.summary = 'Plays the whistles of the app'
   s.license = 'MIT'
   s.author = 'Whistle contributors'
   s.homepage = 'https://github.com/project-whistle/whistle'

@@ -1,22 +1,31 @@
 appId: dev.whistle.prototype
-name: Listen to both whistles, blow one while calling and one while answering (makes a sound)
+name: Listen to the whistles, turn one on while calling and one while answering, also with the app in the background (makes a sound)
 ---
 - runFlow: steps/fresh.yaml
 - tapOn: { id: tab-settings }
 - scrollUntilVisible: { element: { id: open-sound }, centerElement: true }
 - tapOn: { id: open-sound }
-- tapOn: { id: listen-call }
-- extendedWaitUntil: { visible: "听一次", timeout: 5000 }
-- scrollUntilVisible: { element: { id: listen-answer }, centerElement: true }
-- tapOn: { id: listen-answer }
+- tapOn: { id: listen-help_now }
+- extendedWaitUntil: { visible: "关掉哨声", timeout: 5000 }
+- tapOn: "关掉哨声"
+- assertNotVisible: "关掉哨声"
+- scrollUntilVisible: { element: { id: listen-coming }, centerElement: true }
+- tapOn: { id: listen-coming }
+- extendedWaitUntil: { visible: "关掉哨声", timeout: 5000 }
 - assertNotVisible: ".*放不出哨声.*"
+# Leaving the page turns it off.
 - tapOn: { id: tab-whistle }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
 - tapOn: { id: blow-whistle }
 - extendedWaitUntil: { visible: { id: stop-whistle }, timeout: 3000 }
+# Whoever needs help stops it with the PIN. The call goes on.
 - tapOn: { id: stop-whistle }
-- assertVisible: { id: blow-whistle }
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 1, C: 1, D: 1, E: 1, F: 1 } }
+- extendedWaitUntil: { visible: "密码不对.*", timeout: 3000 }
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- extendedWaitUntil: { visible: { id: blow-whistle }, timeout: 3000 }
+- assertVisible: { id: active }
 - runFlow: steps/close.yaml
 - runFlow: { file: steps/dev.yaml, env: { BUTTON: send-nearby_now } }
 - extendedWaitUntil: { visible: { id: alert-notice }, timeout: 15000 }
@@ -25,4 +34,10 @@ name: Listen to both whistles, blow one while calling and one while answering (m
 - extendedWaitUntil: { visible: { id: blow-whistle }, timeout: 10000 }
 - tapOn: { id: blow-whistle }
 - extendedWaitUntil: { visible: { id: stop-whistle }, timeout: 3000 }
-- extendedWaitUntil: { visible: { id: blow-whistle }, timeout: 10000 }
+# It goes on until the person turns it off, also when they leave the app.
+- pressKey: Home
+- extendedWaitUntil: { notVisible: { id: stop-whistle }, timeout: 5000 }
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: { id: stop-whistle }, timeout: 5000 }
+- tapOn: { id: stop-whistle }
+- assertVisible: { id: blow-whistle }

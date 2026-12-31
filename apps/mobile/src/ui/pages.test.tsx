@@ -211,9 +211,11 @@ it('lets someone on the way whistle back, but only after they answered', async (
   expect(screen.queryByTestId('blow-whistle')).toBeNull();
   await press(device, 'might-go');
   await press(device, 'blow-whistle');
-  expect(device.whistle.play).toHaveBeenCalledWith('answer', 3);
+  expect(device.whistle.play).toHaveBeenCalledWith('coming', zh.whistle.sounds.coming.title);
   expect(screen.getByTestId('stop-whistle')).toBeTruthy();
-  await pass(device, 6_000);
+  await pass(device, 60_000);
+  expect(device.whistle.stop).not.toHaveBeenCalled();
+  await press(device, 'stop-whistle');
   expect(screen.getByTestId('blow-whistle')).toBeTruthy();
   expect(device.whistle.stop).toHaveBeenCalled();
 });

@@ -10,7 +10,15 @@ import { color, space } from '../theme';
 
 type Active = Extract<HelpState, { phase: 'active' }>;
 
-export function ActiveScreen({ state, onClose }: { state: Active; onClose: () => void }) {
+export function ActiveScreen({
+  state,
+  onClose,
+  onSilence,
+}: {
+  state: Active;
+  onClose: () => void;
+  onSilence: () => void;
+}) {
   const t = useStrings();
   const landscape = useLandscape();
   const { width, height } = useWindowDimensions();
@@ -90,7 +98,7 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
           </Txt>
         </ScrollView>
         <View style={styles.footer}>
-          <WhistleBar place="help">{close}</WhistleBar>
+          <WhistleBar sound={event.level} onSilence={onSilence}>{close}</WhistleBar>
         </View>
       </View>
     </View>

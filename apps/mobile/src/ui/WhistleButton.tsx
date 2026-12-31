@@ -1,20 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { WhistlePlace } from '../core/WhistleController';
+import type { WhistleSound } from '../adapters/types';
 import { useStrings } from '../i18n';
 import { useApp, useStore } from './AppContext';
 import { Message } from './form';
 import { Button } from './parts';
 import { space } from './theme';
 
-/** Blows the whistle by hand. Next to it there is room for one other button, with `fill`. */
+/** Turns the whistle on and off. Next to it there is room for one other button, with `fill`. */
 export function WhistleBar({
-  place,
+  sound,
   look = 'main',
+  onSilence,
   children,
 }: {
-  place: Exclude<WhistlePlace, 'try'>;
+  sound: WhistleSound;
   look?: 'main' | 'quiet';
+  /** Asks for the PIN first. Without it, one tap turns the whistle off. */
+  onSilence?: () => void;
   children?: ReactNode;
 }) {
   const t = useStrings();
@@ -28,6 +31,7 @@ export function WhistleBar({
     return () => clearTimeout(timer);
   }, [asking]);
 
+  const place = sound === 'coming' ? 'alert' : 'help';
   const on = sounding?.place === place;
   // Someone who calls silently may be hiding, so one wrong tap must not give them away.
   const ask = place === 'help' && silent && !on && !asking;
@@ -40,11 +44,11 @@ export function WhistleBar({
             fill
             icon={on ? 'close' : 'whistle'}
             look={on || asking ? 'main' : look}
-            label={on ? t.whistle.stop : asking ? t.whistle.loud : place === 'help' ? t.whistle.call : t.whistle.answer}
+            label={on ? t.whistle.stop : asking ? t.whistle.loud : t.whistle.start}
             onPress={() => {
               setAsking(ask);
-              if (on) whistle.stop();
-              else if (!ask) void whistle.blow(place);
+              if (on) (onSilence ?? whistle.stop.bind(whistle))();
+              else if (!ask) void whistle.blow(place, sound, t.whistle.sounds[sound].title);
             }}
             testID={on ? 'stop-whistle' : asking ? 'blow-whistle-confirm' : 'blow-whistle'}
           />

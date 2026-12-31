@@ -66,7 +66,7 @@ export function AlertScreen({ open }: { open: OpenAlert }) {
           testID="might-go"
         />
       ) : (
-        <WhistleBar place="alert" look="quiet">
+        <WhistleBar sound="coming" look="quiet">
           {navigating ? (
             <Button fill label={t.alert.stopNavigation} onPress={() => alerts.stopNavigation()} testID="stop-navigation" />
           ) : (

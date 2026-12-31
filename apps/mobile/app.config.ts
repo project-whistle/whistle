@@ -23,6 +23,8 @@ const config: ExpoConfig = {
     bundleIdentifier: id,
     supportsTablet: true,
     infoPlist: {
+      // Only for the whistle: it goes on while the phone is locked, until the person stops it.
+      UIBackgroundModes: ['audio'],
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: localHttp },
     },
   },

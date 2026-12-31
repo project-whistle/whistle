@@ -4,6 +4,7 @@ import type { CreateEvent, Level, OwnEvent } from '../domain/types';
 import { wait, type Clock } from './clock';
 import { confirmed } from './confirmed';
 import { idle, reduceHelp, type HelpAction, type HelpState, type PinError, type Problem } from './helpState';
+import type { PinCheck } from './PinCheck';
 import type { SettingsKeeper } from './SettingsKeeper';
 
 export const timing = {
@@ -26,6 +27,7 @@ type Deps = {
   clock: Clock;
   location: LocationAdapter;
   siren: SirenAdapter;
+  pin: PinCheck;
   newId: () => string;
 };
 
@@ -259,6 +261,7 @@ export class HelpController {
   private async disarm(id: string, pin: string): Promise<PinError | null> {
     try {
       await confirmed(this.deps, (key) => this.deps.api.disarm(id, pin, key));
+      await this.deps.pin.remember(pin);
       return null;
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -273,6 +276,7 @@ export class HelpController {
         current === undefined ? { pin } : { current_pin: current, pin },
         this.deps.newId(),
       );
+      await this.deps.pin.remember(pin);
       return null;
     } catch (error) {
       if (error instanceof ApiError) return pinError(error);

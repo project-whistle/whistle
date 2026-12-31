@@ -1,5 +1,6 @@
 import type { WhistleAdapter, WhistleSound } from '../adapters/types';
-import type { Clock } from './clock';
+import type { PinError } from './helpState';
+import type { PinCheck } from './PinCheck';
 import { Store } from './Store';
 
 /** Where the button is. A whistle ends with the page it belongs to. */
@@ -7,64 +8,61 @@ export type WhistlePlace = 'help' | 'alert' | 'try';
 
 export type WhistleState = {
   sounding: { place: WhistlePlace; sound: WhistleSound } | null;
-  /** `quiet`: it sounds, but the phone is turned down. `failed`: nothing can be heard. */
-  problem: { place: WhistlePlace; kind: 'quiet' | 'failed' } | null;
+  /**
+   * `quiet` and `headphones`: it sounds, but people nearby hardly hear it. `failed`: nothing can be
+   * heard.
+   */
+  problem: { place: WhistlePlace; kind: 'quiet' | 'headphones' | 'failed' } | null;
 };
 
-/** One round of the sound files, with the pause after it. */
-export const ROUND_MS = 1_900;
-/** Whoever needs help is heard until they stop it. An answer is short, so that it does not cover the call. */
-export const rounds: Record<WhistlePlace, number> = { help: 0, alert: 3, try: 1 };
 const QUIET_BELOW = 0.5;
 
-type Deps = { clock: Clock; whistle: WhistleAdapter };
-
-/** The whistle that a person blows by hand. It needs no network, and nobody is told through it. */
+/**
+ * The whistle that a person turns on and off by hand. In between it repeats by itself, also while
+ * the phone is locked. It needs no network, and nobody is told through it.
+ */
 export class WhistleController extends Store<WhistleState> {
-  private cancelEnd: (() => void) | null = null;
+  private readonly stopListening: () => void;
 
-  constructor(private readonly deps: Deps) {
+  constructor(
+    private readonly whistle: WhistleAdapter,
+    private readonly pin: PinCheck,
+  ) {
     super({ sounding: null, problem: null });
+    // From the lock screen, or because a phone call came in.
+    this.stopListening = whistle.onStopped(() => this.set({ sounding: null, problem: null }));
   }
-
-  start(): void {}
 
   dispose(): void {
     this.stop();
+    this.stopListening();
     this.forgetListeners();
   }
 
-  /** iOS would cut the sound off anyway. This way the button tells the truth on return. */
-  setForeground(foreground: boolean): void {
-    if (!foreground) this.stop();
-  }
-
-  async blow(place: WhistlePlace, sound: WhistleSound = place === 'alert' ? 'answer' : 'call'): Promise<void> {
-    this.cancelEnd?.();
+  /**
+   * `title` is what the lock screen shows, next to a button that stops it. Whoever needs help gets
+   * neither: stopping that whistle takes the PIN.
+   */
+  async blow(place: WhistlePlace, sound: WhistleSound, title: string): Promise<void> {
     const sounding = { place, sound };
     this.set({ sounding, problem: null });
-    const count = rounds[place];
-    this.cancelEnd = count === 0 ? null : this.deps.clock.after(count * ROUND_MS, () => this.stop());
-    let volume: number | null = null;
-    try {
-      volume = await this.deps.whistle.play(sound, count);
-    } catch {
-      // Said on the screen below.
-    }
+    const heard = await this.whistle.play(sound, place === 'help' ? null : title).catch(() => null);
     if (this.getState().sounding !== sounding) return;
-    if (volume === null) {
-      this.cancelEnd?.();
-      this.set({ sounding: null, problem: { place, kind: 'failed' } });
-    } else if (volume < QUIET_BELOW) {
-      this.set({ sounding, problem: { place, kind: 'quiet' } });
-    }
+    if (!heard) this.set({ sounding: null, problem: { place, kind: 'failed' } });
+    else if (heard.headphones) this.set({ sounding, problem: { place, kind: 'headphones' } });
+    else if (heard.volume < QUIET_BELOW) this.set({ sounding, problem: { place, kind: 'quiet' } });
+  }
+
+  /** null means that the PIN was right and the whistle is off. The call goes on. */
+  async stopWithPin(pin: string): Promise<PinError | null> {
+    const error = await this.pin.check(pin);
+    if (!error) this.leave('help');
+    return error;
   }
 
   stop(): void {
     const { sounding, problem } = this.getState();
-    this.cancelEnd?.();
-    this.cancelEnd = null;
-    if (sounding) void this.deps.whistle.stop().catch(() => undefined);
+    if (sounding) void this.whistle.stop().catch(() => undefined);
     if (sounding || problem) this.set({ sounding: null, problem: null });
   }
 

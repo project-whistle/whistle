@@ -53,11 +53,22 @@ maestro test e2e-local   # while `npm run backend` is running
 The contract tests run the app's own code against the real backend, on a port of their own.
 Lost connections, timeouts, 503 and 429 are injected inside the app. The banner says so.
 
-## The two whistles
+## The whistle
 
-Everyone blows the same two sounds, so that people who help can recognise each other: short, short,
-long. "Help" climbs, "coming" comes down. They are computed by `npm run whistle`, not recorded, and
-may be reused by any other app that wants to be recognised.
+People turn it on and off by hand, and it repeats in between. It is always the same blown note that
+flicks up at the end. The rhythm says who it is:
+
+- without a pause: "help me now"
+- one long blow every few seconds: "I need help"
+- two short ones every few seconds: someone on the way
+
+The sounds are computed by `npm run whistle`, not recorded, and may be reused by any other app that
+wants to be recognised.
+
+The whistle goes on while the phone is locked (background mode `audio`). Whoever calls for help needs
+their PIN to stop it, and the phone checks that PIN itself, so it works without a connection. Whoever
+is on the way can stop it any time, also on the lock screen. The simulator shows that player without
+its button.
 
 ## Add a friend
 
@@ -92,7 +103,7 @@ missing, and the picker lists the new language by itself.
 | `src/api` | The app API (contract 0.1), the HTTP connection and strict checks on every reply. |
 | `src/mock` | A stand-in backend that runs inside the app. |
 | `src/adapters` | Interfaces for what the phone provides. Only secure storage and the hand-blown whistle are real. |
-| `modules/whistle-sound` | Plays the two whistles. iOS only so far. |
+| `modules/whistle-sound` | Repeats a whistle until it is stopped, also while the phone is locked. iOS only so far. |
 | `src/dev` | Developer panel, fault injection and the link to the local backend. |
 | `scripts` | The local backend with its invented people, and the program that computes the whistles. |
 | `e2e`, `e2e-local` | Maestro flows shared by both platforms. |

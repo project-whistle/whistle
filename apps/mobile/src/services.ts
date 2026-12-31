@@ -18,6 +18,7 @@ export const store = secureStore;
 export const world: World = { scenario: 'responders', source: 'app' };
 
 const newId = () => Crypto.randomUUID();
+const digest = (text: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text);
 const recordings = new MockRecordings(clock, store);
 
 type Backend = { transport: Transport; backend: DevBackend };
@@ -43,6 +44,7 @@ export function createServices() {
     contacts: simulatedContacts,
     share: shareSheet,
     recordings,
+    digest,
     newId,
   });
 }

@@ -1,37 +1,31 @@
-// Computes the two whistles of the app. No recording is used, so anyone may reuse them.
+// Computes the whistles of the app. No recording is used, so anyone may reuse them.
 //
 //   node scripts/make-whistle.mjs
 //
-// Both share one voice, that of a pea whistle, and one rhythm: short, short, long. The call climbs
-// and stays up, like a question. The answer comes down. 2 to 3.5 kHz is where phone speakers are
-// loudest and ears most sensitive.
+// They share one voice, that of a pea whistle, and one gesture: a held note that flicks up at the
+// end. Only the rhythm says who blows. Each file is one round and repeats without a seam until the
+// person stops it. 2 to 3.5 kHz is where phone speakers are loudest and ears most sensitive.
 import { writeFileSync } from 'node:fs';
 
 const RATE = 44_100;
-const LOW = 2_300;
-const MID = LOW * (4 / 3);
-const HIGH = LOW * (3 / 2);
+const NOTE = 2_600;
+const TOP = NOTE * (4 / 3);
+const FLICK_S = 0.13;
 const PEA_HZ = 48;
 const DEPTH = 0.45;
 const JITTER = 0.5;
 const BREATH = 0.1;
 const DRIVE = 0.5;
 
-/** from and to in Hz, start and length in seconds. `roll` is how strongly the pea rattles. */
+/** `every` is one round, `blows` are the start and length of each blow. All in seconds. */
 const whistles = {
-  whistle_call: [
-    { at: 0, length: 0.18, from: LOW, to: LOW, roll: 0 },
-    { at: 0.25, length: 0.18, from: MID, to: MID, roll: 0 },
-    { at: 0.5, length: 0.85, from: MID, to: HIGH, roll: 1 },
-  ],
-  whistle_answer: [
-    { at: 0, length: 0.18, from: HIGH, to: HIGH, roll: 0 },
-    { at: 0.25, length: 0.18, from: MID, to: MID, roll: 0 },
-    { at: 0.5, length: 0.85, from: MID, to: LOW, roll: 1 },
-  ],
+  // Without a pause, only a quick breath. With no breath at all it sounds like a fire alarm.
+  whistle_help_now: { every: 2, blows: [[0, 1.88]] },
+  // One long blow, then time to hear who answers.
+  whistle_need_help: { every: 3.6, blows: [[0, 1.1]] },
+  // Two short ones.
+  whistle_coming: { every: 3.6, blows: [[0, 0.32], [0.42, 0.32]] },
 };
-/** With the pause that belongs between two calls, so that the file can simply repeat. */
-const SECONDS = 1.9;
 
 /** Always the same "random" breath, so that the files come out identical every time. */
 function noise(seed) {
@@ -50,9 +44,9 @@ const TONES = [
   [0.918, 0.6],
 ];
 
-function render(notes) {
-  const out = new Float64Array(Math.round(SECONDS * RATE));
-  for (const { at, length, from, to, roll } of notes) {
+function render({ every, blows }) {
+  const out = new Float64Array(Math.round(every * RATE));
+  for (const [at, length] of blows) {
     const breath = noise(7);
     const phases = TONES.map(() => 0);
     const wobble = TONES.map(() => 0);
@@ -60,10 +54,11 @@ function render(notes) {
     const count = Math.round(length * RATE);
     for (let i = 0; i < count; i++) {
       const t = i / RATE;
-      // The glide is over after 0.18 s. Every note starts a little flat, as a blown one does.
+      // Every blow starts a little flat, as a real one does.
       const blown = 1 - 0.05 * Math.exp(-t / 0.02);
-      const pea = roll * smooth(t / 0.08) * Math.sin(2 * Math.PI * PEA_HZ * t);
-      const hz = from * (to / from) ** smooth(t / 0.18) * blown * (1 + 0.012 * pea);
+      const pea = smooth(t / 0.08) * Math.sin(2 * Math.PI * PEA_HZ * t);
+      const flick = smooth((t - (length - FLICK_S)) / 0.035);
+      const hz = NOTE * (TOP / NOTE) ** flick * blown * (1 + 0.012 * pea);
       let tone = 0;
       TONES.forEach(([ratio, level], k) => {
         // Air is never steady: each tone drifts a little on its own.
@@ -75,7 +70,7 @@ function render(notes) {
       const f = 2 * Math.sin((Math.PI * hz) / RATE);
       low += f * band;
       band += f * (breath() - low - 0.35 * band);
-      const loud = smooth(t / 0.02) * smooth((length - t) / 0.04) * (1 - DEPTH * roll * (0.5 + 0.5 * pea));
+      const loud = smooth(t / 0.012) * smooth((length - t) / 0.02) * (1 - DEPTH * (0.5 + 0.5 * pea));
       out[Math.round(at * RATE) + i] += Math.tanh(DRIVE * loud * (tone + BREATH * band));
     }
   }
@@ -102,6 +97,6 @@ function wav(samples) {
   return Buffer.concat([head, data]);
 }
 
-for (const [name, notes] of Object.entries(whistles)) {
-  writeFileSync(new URL(`../modules/whistle-sound/ios/${name}.wav`, import.meta.url), wav(render(notes)));
+for (const [name, whistle] of Object.entries(whistles)) {
+  writeFileSync(new URL(`../modules/whistle-sound/ios/${name}.wav`, import.meta.url), wav(render(whistle)));
 }

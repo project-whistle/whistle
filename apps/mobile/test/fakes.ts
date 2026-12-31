@@ -75,7 +75,17 @@ export async function phone(start: Partial<World> = {}) {
     },
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
-  const whistle = { play: jest.fn(async () => 1), stop: jest.fn(async () => undefined) };
+  let stoppedOutside = () => {};
+  const whistle = {
+    play: jest.fn(async () => ({ volume: 1, headphones: false })),
+    stop: jest.fn(async () => undefined),
+    onStopped: (listener: () => void) => {
+      stoppedOutside = listener;
+      return () => undefined;
+    },
+    /** Someone used the lock screen, or a phone call came in. */
+    stopOutside: () => stoppedOutside(),
+  };
   const share = jest.fn(async (_message: string) => true);
   const recordings = new MockRecordings(clock, store);
   const launch = () => {
@@ -90,6 +100,7 @@ export async function phone(start: Partial<World> = {}) {
       contacts: simulatedContacts,
       share,
       recordings,
+      digest: async (text) => `digest of ${text}`,
       newId,
     });
     services.start();

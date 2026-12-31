@@ -63,9 +63,36 @@ it('asks once more before a silent call makes a sound', async () => {
   await fireEvent.press(screen.getByTestId('blow-whistle'));
   expect(device.whistle.play).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByTestId('blow-whistle-confirm'));
-  expect(device.whistle.play).toHaveBeenCalledWith('call', 0);
+  expect(device.whistle.play).toHaveBeenCalledWith('need_help', null);
+});
+
+it('needs the PIN to stop the whistle of a call, which goes on', async () => {
+  const device = await open();
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  await fireEvent.press(screen.getByTestId('blow-whistle'));
   await fireEvent.press(screen.getByTestId('stop-whistle'));
+  await type('111111');
+  await pass(device, 100);
+  expect(screen.getByText(zh.pin.errors.wrong)).toBeTruthy();
+  expect(device.whistle.stop).not.toHaveBeenCalled();
+  // Works without a connection.
+  device.world.scenario = 'offline';
+  await type(PIN);
+  await pass(device, 100);
+  expect(device.whistle.stop).toHaveBeenCalled();
+  expect(screen.getByTestId('active')).toBeTruthy();
   expect(screen.getByTestId('blow-whistle')).toBeTruthy();
+});
+
+it('does not let anyone silence the whistle by dismissing a failed call', async () => {
+  const device = await open('rejected');
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  await fireEvent.press(screen.getByTestId('blow-whistle'));
+  await fireEvent.press(screen.getByTestId('dismiss-failure'));
+  expect(screen.getByText(zh.whistle.pin.title)).toBeTruthy();
+  expect(device.whistle.stop).not.toHaveBeenCalled();
 });
 
 it('can whistle while nobody could be told yet', async () => {
@@ -75,7 +102,7 @@ it('can whistle while nobody could be told yet', async () => {
   await pass(device, 5_000);
   expect(screen.getByTestId('submitting')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('blow-whistle'));
-  expect(device.whistle.play).toHaveBeenCalledWith('call', 0);
+  expect(device.whistle.play).toHaveBeenCalledWith('need_help', null);
 });
 
 it('says that nobody will receive a friends-only call without friends', async () => {
