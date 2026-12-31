@@ -1,0 +1,33 @@
+appId: dev.whistle.prototype
+name: Decoy PIN stays hidden after reopening, then both ways back
+---
+- runFlow: steps/fresh.yaml
+- tapOn: { id: call-help_now }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- tapOn: { id: close-help }
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- assertVisible: { id: call-need_help }
+# Closing and reopening the app changes nothing on screen.
+- stopApp
+- launchApp
+- assertVisible: { id: call-need_help }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertNotVisible: { id: active }
+# The call is still running behind it.
+- tapOn: { id: sim-banner }
+- assertVisible: { id: truth-running }
+- assertVisible: { id: truth-masked }
+- tapOn: { id: dev-close }
+# Way back 1: press again, and reconnect to the same call.
+- tapOn: { id: call-help_now }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- tapOn: { id: close-help }
+- runFlow: { file: steps/pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- assertVisible: { id: call-need_help }
+# Way back 2: the real PIN in settings ends it.
+- tapOn: { id: tab-settings }
+- tapOn: { id: change-pin }
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- extendedWaitUntil: { visible: 输入新的解除密码, timeout: 5000 }
+- tapOn: { id: sim-banner }
+- assertVisible: { id: truth-quiet }

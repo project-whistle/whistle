@@ -1,0 +1,32 @@
+import type { ExpoConfig } from 'expo/config';
+
+// Placeholder identifiers for the prototype. The released app will use others.
+const id = 'dev.whistle.prototype';
+
+const config: ExpoConfig = {
+  name: 'Whistle Dev',
+  slug: 'whistle-prototype',
+  version: '0.1.0',
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'dark',
+  backgroundColor: '#17191A',
+  ios: { bundleIdentifier: id, supportsTablet: true },
+  android: {
+    package: id,
+    adaptiveIcon: { backgroundColor: '#D8F000', foregroundImage: './assets/adaptive-icon.png' },
+    // The app requests nothing in this prototype, so drop what templates add.
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.VIBRATE',
+    ],
+  },
+  plugins: [
+    ['expo-localization', { supportedLocales: ['en', 'zh-Hans'] }],
+    ['expo-secure-store', { faceIDPermission: false, configureAndroidBackup: true }],
+  ],
+};
+
+export default config;

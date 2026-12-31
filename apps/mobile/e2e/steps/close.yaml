@@ -1,0 +1,5 @@
+appId: dev.whistle.prototype
+---
+- tapOn: { id: close-help }
+- runFlow: { file: pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- assertVisible: { id: call-need_help }

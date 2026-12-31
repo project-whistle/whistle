@@ -1,0 +1,19 @@
+# A first launch in Chinese with PIN 135790 and decoy PIN 246801 (invented test values).
+appId: dev.whistle.prototype
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- tapOn: { id: locale-zh }
+- assertVisible: 模拟测试，不会真的求助
+- assertVisible: 遇到危险，叫附近的人来
+- tapOn: { id: welcome-start }
+- tapOn: { id: sign-in }
+- assertVisible: 设置解除密码
+- runFlow: { file: pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- assertVisible: 再输入一次
+- runFlow: { file: pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- assertVisible: 再设一个假密码
+- runFlow: { file: pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- runFlow: { file: pin.yaml, env: { A: 2, B: 4, C: 6, D: 8, E: 0, F: 1 } }
+- assertVisible: { id: call-need_help }

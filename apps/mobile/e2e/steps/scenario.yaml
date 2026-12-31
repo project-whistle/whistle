@@ -1,0 +1,6 @@
+appId: dev.whistle.prototype
+---
+- tapOn: { id: sim-banner }
+- scrollUntilVisible: { element: { id: "scenario-${NAME}" }, centerElement: true }
+- tapOn: { id: "scenario-${NAME}" }
+- tapOn: { id: dev-close }

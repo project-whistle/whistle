@@ -1,0 +1,26 @@
+appId: dev.whistle.prototype
+name: No location, no friends, lost replies, refused, offline
+---
+- runFlow: steps/fresh.yaml
+- runFlow: { file: steps/scenario.yaml, env: { NAME: no_location } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: no-location }, timeout: 10000 }
+- runFlow: steps/close.yaml
+- runFlow: { file: steps/scenario.yaml, env: { NAME: no_friends } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: no-friends }, timeout: 10000 }
+- runFlow: steps/close.yaml
+- runFlow: { file: steps/scenario.yaml, env: { NAME: reply_lost } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: 还不知道有没有发出去, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: active }, timeout: 20000 }
+- runFlow: steps/close.yaml
+- runFlow: { file: steps/scenario.yaml, env: { NAME: rejected } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: 没有发出去, timeout: 10000 }
+- tapOn: { id: dismiss-failure }
+- runFlow: { file: steps/scenario.yaml, env: { NAME: responders } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- runFlow: { file: steps/scenario.yaml, env: { NAME: offline } }
+- extendedWaitUntil: { visible: { id: connection-lost }, timeout: 20000 }

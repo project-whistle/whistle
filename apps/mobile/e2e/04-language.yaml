@@ -1,0 +1,11 @@
+appId: dev.whistle.prototype
+name: Switch to English and keep it after reopening
+---
+- runFlow: steps/fresh.yaml
+- tapOn: { id: tab-settings }
+- tapOn: { id: locale-en }
+- assertVisible: Settings
+- stopApp
+- launchApp
+- assertVisible: Simulation. No real call for help.
+- assertVisible: Help me now.*
