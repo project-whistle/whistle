@@ -91,7 +91,7 @@ export function AlertScreen({ open }: { open: OpenAlert }) {
         level={alert.level}
         route={route}
         exact={alert.exact !== null}
-        size={landscape ? Math.min(height * 0.6, width * 0.4) : Math.min(width - 48, Math.max(height * 0.3, 190), 400)}
+        size={landscape ? Math.min(height * 0.5, width * 0.4) : Math.min(width - 48, Math.max(height * 0.3, 190), 400)}
       />
       <View style={styles.where}>
         <Txt kind="title" center maxFontSizeMultiplier={1.15} testID="alert-where">
