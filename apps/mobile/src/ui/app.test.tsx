@@ -45,7 +45,7 @@ it('goes from one press to a running call, saying only what is known', async () 
   expect(screen.getByText('正在提交')).toBeTruthy();
   await pass(device, 1_000);
   expect(screen.getByText('还没有人响应')).toBeTruthy();
-  expect(screen.queryByText(/录像|已上传|已共享/)).toBeNull();
+  expect(screen.queryByText(/正在录|已上传|已共享/)).toBeNull();
   await pass(device, 30_000);
   expect(screen.getByText('4 人响应')).toBeTruthy();
   expect(screen.getByText('3 人从北边过来，约 0.3 英里')).toBeTruthy();
@@ -53,7 +53,8 @@ it('goes from one press to a running call, saying only what is known', async () 
 });
 
 it('says that nobody will receive a friends-only call without friends', async () => {
-  const device = await open('no_friends');
+  const device = await open();
+  await act(() => device.settle(device.services.settings.change({ mode: 'A' })));
   await fireEvent.press(screen.getByText('需要帮助'));
   await pass(device, 5_000);
   expect(screen.getByText(zh.active.noFriends)).toBeTruthy();

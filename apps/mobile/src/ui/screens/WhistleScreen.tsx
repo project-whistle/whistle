@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Level } from '../../domain/types';
 import { useStrings } from '../../i18n';
 import { Icon } from '../Icon';
@@ -8,24 +8,23 @@ import { useLandscape } from '../parts';
 import { levelLook } from '../theme';
 
 const HALO = 24;
-/** Banner and tab bar. */
-const CHROME = 118;
-export const MIN_BOTTOM = 8;
 
 /** Two buttons and nothing else. New features do not go here. */
 export function WhistleScreen({ onPress }: { onPress: (level: Level) => void }) {
-  const { width, height } = useWindowDimensions();
-  const { top, bottom } = useSafeAreaInsets();
+  // Measured, because a notice above may take some of the room.
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const landscape = useLandscape();
-  const room = height - top - Math.max(bottom, MIN_BOTTOM) - CHROME;
   // Both balls and their glow fit whatever the phone.
   const big = landscape
-    ? Math.min(room - HALO * 2, width * 0.34)
-    : Math.min(width * 0.66, (room - HALO * 4) / 1.92, 330);
+    ? Math.min(height - HALO * 2, width * 0.34)
+    : Math.min(width * 0.66, (height - HALO * 4) / 1.92, 330);
   return (
-    <View style={[styles.screen, landscape && styles.wide]}>
-      <Call level="need_help" size={big * 0.9} onPress={onPress} />
-      <Call level="help_now" size={big} onPress={onPress} />
+    <View
+      style={[styles.screen, landscape && styles.wide]}
+      onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}
+    >
+      <Call level="need_help" size={Math.max(0, big * 0.9)} onPress={onPress} />
+      <Call level="help_now" size={Math.max(0, big)} onPress={onPress} />
     </View>
   );
 }

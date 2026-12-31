@@ -2,9 +2,10 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import type { HelpState } from '../../core/helpState';
 import { useStrings } from '../../i18n';
 import { Button, Panel, Row, Txt, useAnnounce, useLandscape } from '../parts';
+import { Message } from '../form';
 import { PinPad } from '../PinPad';
 import { Radar } from '../Radar';
-import { color, radius, space } from '../theme';
+import { color, space } from '../theme';
 
 type Active = Extract<HelpState, { phase: 'active' }>;
 
@@ -15,15 +16,17 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
   const { event, connected, syncedAt } = state;
   const { responder_count: count, radius_mi: miles, location_status: location } = event;
   const headline = count > 0 ? t.active.responded(count) : t.active.nobody;
-  const nobodyReachable = miles === null && location !== 'unavailable';
   const notified = event.notification_state === 'accepted';
+  // No range means friends only.
+  const nobodyReachable =
+    miles === null && location !== 'unavailable' && event.notification_state === 'unconfirmed';
   useAnnounce(headline);
 
   const radar = (
     <Radar
       level={event.level}
       approach={event.approach}
-      calling={connected && miles !== null}
+      calling={connected && event.notification_state !== 'unconfirmed'}
       size={landscape ? Math.min(height - 110, width * 0.42) : Math.min(width - 48, Math.max(height * 0.33, 250), 420)}
     />
   );
@@ -37,9 +40,9 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
           <Txt style={styles.level} testID="active">
             {t.active.title(event.level)}
           </Txt>
-          {connected ? null : <Notice text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
-          {location === 'unavailable' ? <Notice text={t.active.locationMissing} testID="no-location" /> : null}
-          {nobodyReachable ? <Notice text={t.active.noFriends} testID="no-friends" /> : null}
+          {connected ? null : <Message text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
+          {location === 'unavailable' ? <Message text={t.active.locationMissing} testID="no-location" /> : null}
+          {nobodyReachable ? <Message text={t.active.noFriends} testID="no-friends" /> : null}
           {landscape ? null : radar}
 
           <View style={styles.responders}>
@@ -61,7 +64,9 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
           <Panel>
             <Row icon="check" text={t.active.accepted} />
             <Row icon="bell" dim={!notified} text={t.active.notify[event.notification_state]} />
-            {miles === null ? null : (
+            {miles === null ? (
+              <Row icon="people" dim={!notified} text={t.active.friendsOnly} />
+            ) : (
               <Row
                 icon="people"
                 dim={!notified}
@@ -77,6 +82,7 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
               />
             )}
             <Row icon="sound" dim text={t.active.siren} />
+            <Row icon="video" dim text={t.active.recording} />
           </Panel>
           <Txt kind="note" style={styles.centered}>
             {event.approach.length > 0 ? `${t.radar.note}\n${t.not911}` : t.not911}
@@ -112,14 +118,6 @@ export function PinScreen({
   );
 }
 
-function Notice({ text, testID }: { text: string; testID: string }) {
-  return (
-    <View style={styles.notice} testID={testID} accessible>
-      <Txt style={styles.noticeText}>{text}</Txt>
-    </View>
-  );
-}
-
 const clockTime = (time: number) => {
   const date = new Date(time);
   return [date.getHours(), date.getMinutes(), date.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
@@ -149,6 +147,4 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
   },
-  notice: { backgroundColor: color.text, borderRadius: radius, paddingVertical: 14, paddingHorizontal: 18 },
-  noticeText: { color: color.night, fontWeight: '600', textAlign: 'center' },
 });

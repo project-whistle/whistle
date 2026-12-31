@@ -7,6 +7,8 @@ const directions: Record<Direction, string> = {
 const levels: Record<Level, string> = { need_help: 'I need help', help_now: 'Help me now' };
 const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 const miles = (n: number) => (n === 1 ? '1 mile' : `${n} miles`);
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const date = (time: number) => `${months[new Date(time).getMonth()]} ${new Date(time).getDate()}`;
 const problems = {
   offline: 'There is no connection right now.',
   timeout: 'It was sent, but no reply came back.',
@@ -20,7 +22,26 @@ export const en: Strings = {
   simBanner: 'Simulation. No real call for help.',
   not911: 'Whistle does not replace 911. If you need police or an ambulance, call 911 yourself.',
   tabs: { whistle: 'Whistle', community: 'Community', settings: 'Settings' },
-  common: { next: 'Next', back: 'Back', cancel: 'Cancel', delete: 'Delete a digit', digits: (n) => `${n} of 6 digits entered` },
+  common: {
+    back: 'Back',
+    cancel: 'Cancel',
+    done: 'Done',
+    save: 'Save',
+    delete: 'Delete a digit',
+    digits: (n) => `${n} of 6 digits entered`,
+    loading: 'Loading',
+    noConnection: 'No connection, so this may be out of date.',
+    errors: {
+      refused: 'That was not changed. Try again.',
+      unconfirmed: 'No confirmation, so it is not clear if this changed. Check again when you are online.',
+    },
+    separator: ' · ',
+    date,
+    time: (time) => {
+      const d = new Date(time);
+      return `${date(time)}, ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+    },
+  },
   levels,
   levelHints: {
     need_help: 'I feel unsafe, followed or surrounded',
@@ -61,11 +82,13 @@ export const en: Strings = {
     },
     radius: (distance) => `Notification range: within ${miles(distance)}`,
     widening: 'The range keeps growing while too few people respond',
-    noFriends: 'You chose friends only, but there is no friend to notify. No one will receive this.',
+    noFriends: 'You chose friends only, but no friend is confirmed as notified. Assume no one will receive this.',
+    friendsOnly: 'Friends only',
     locationFresh: 'Location is up to date',
     locationStale: 'Location is out of date',
     locationMissing: 'Your location is not available, so people nearby cannot be notified yet.',
     siren: 'Whistle sound: simulated, silent',
+    recording: 'Recording: simulated, nothing is recorded',
     lost: (time) => `Connection lost. This is how things were at ${time}. Reconnecting.`,
     close: 'Stop calling for help',
   },
@@ -77,6 +100,53 @@ export const en: Strings = {
     west: 'W',
     me: 'You',
     note: 'The radar shows rough directions and distances only.',
+  },
+
+  alert: {
+    title: (level, friend) =>
+      friend ? `${friend}, your friend: ${levels[level]}` : `Nearby: ${levels[level]}`,
+    hide: 'Put away for now',
+    where: (direction, distance) =>
+      distance === 0 ? 'Very close to you' : `About ${miles(distance)} ${directions[direction]}`,
+    nowhere: 'Place not known yet',
+    arrived: 'You are close by',
+    approxNote: 'A rough area. Respond to see the exact place.',
+    exactNote: 'Where they are now. Cleared when this ends.',
+    friendNote: 'You are friends, so you can see the exact place.',
+    noPosition: 'Their position is not coming through right now.',
+    responded: (n) => (n === 0 ? 'No one has responded yet' : `${n} responded`),
+    respondedNote: 'More people means more safety. Responding does not mean being there.',
+    youResponded: 'Including you. Responding does not mean being there.',
+    mightGo: 'I might go',
+    sending: 'Letting them know',
+    errors: {
+      refused: 'Not sent. They do not know you might come.',
+      unconfirmed: 'No confirmation, so it is not clear if they know. Try again.',
+    },
+    navigate: 'Start directions (simulated)',
+    stopNavigation: 'Stop directions',
+    navigating: 'Simulating the walk there',
+    navigatingNote: 'They only see your rough direction and distance.',
+    stayBack: 'You do not need to fight. Stay at a safe distance.',
+    together: 'Go closer only with others',
+    togetherNote: 'Being there and being seen already helps.',
+    withNote: (note) => `“${note}” will be included`,
+    addNote: 'Say something about yourself (optional)',
+    lost: 'Connection lost, so this may be out of date. Reconnecting.',
+    over: {
+      ended: { title: 'The call has ended', body: 'The position is cleared. Thank you for being willing to go.' },
+      no_access: {
+        title: 'You can no longer see this call',
+        body: 'It may have ended, or you are no longer notified. The position is cleared.',
+      },
+    },
+  },
+  note: {
+    title: 'About you',
+    body: 'A few words sent when you respond, such as “nurse” or “know first aid”. Optional. Leave out your name and phone number.',
+    empty: 'Optional, sent when you respond',
+    unverified: 'Nobody checks this. Others see it as “not verified”.',
+    count: (n, max) => `${n} of ${max} characters`,
   },
 
   pin: {
@@ -116,7 +186,123 @@ export const en: Strings = {
     saving: 'Saving',
   },
 
-  community: { title: 'Community', body: 'How many people nearby have alerts on, follow-ups and guides will live here. Not in this version yet.' },
+  notify: {
+    title: 'Who gets notified',
+    whom: 'When I call for help, notify',
+    modes: {
+      A: { label: 'Friends', note: 'Only friends within your distance. Strangers nearby will not know.' },
+      B: { label: 'People nearby', note: 'Starts at 0.5 miles and grows up to 5 miles while too few people respond.' },
+      AB: { label: 'Friends and people nearby', note: 'Both at the same time.' },
+    },
+    nobody: 'You have no friend who can be notified. If you call for help now, no one will receive it.',
+    noFriendsYet: 'You have no friend who can be notified. For now, only people nearby are.',
+    radius: 'Notify friends within',
+    miles,
+    less: 'Closer',
+    more: 'Farther',
+    silent: 'Call silently',
+    silentNote: 'The phone makes no sound and only notifies others. For when you do not want to be noticed.',
+    receive: 'Get calls for help',
+    receiveNote: 'You decide each time, and it is fine not to go. When off, you get none, not even from friends.',
+  },
+  friends: {
+    title: 'Friends',
+    hint: 'Invites, requests and alerts for each friend',
+    none: 'No friends yet.',
+    warning: 'When you call for help, friends see exactly where you are. Only add people you trust.',
+    bothConfirm: 'You both have to confirm. Whistle never reads your contacts.',
+    wantsToAdd: 'Wants to be your friend',
+    accept: 'Accept',
+    decline: 'Decline',
+    waiting: 'Waiting for them to confirm',
+    state: (friend) =>
+      friend.blocked
+        ? 'Blocked'
+        : friend.notify_on_my_whistle
+          ? friend.receive_their_whistle
+            ? 'You notify each other'
+            : 'You do not get their calls'
+          : friend.receive_their_whistle
+            ? 'They do not get your calls'
+            : 'No alerts either way',
+    notNotified: 'Friends do not get your calls right now',
+    notNotifiedHint: 'You chose people nearby only. Tap to notify both.',
+    invite: 'Invite a friend',
+    makeCode: 'I understand, make a code',
+    another: 'Make another code',
+    codeTitle: 'Give this code to your friend',
+    codeNote: 'Works once, for 24 hours. In this simulation a test friend uses it after a few seconds.',
+    enterCode: 'Enter a code',
+    sendRequest: 'Send friend request',
+    tryCode: 'In this simulation, try TEST-1234.',
+    badCode: 'This code does not work. It may be mistyped, expired or already used.',
+    notify_on_my_whistle: 'Notify them when I call',
+    receive_their_whistle: 'Get their calls',
+    notes: {
+      notify_on_my_whistle: 'When off, they do not get your calls and cannot see where you are.',
+      receive_their_whistle: 'When off, you do not know when they call for help.',
+    },
+    quietly: 'They are not told when you change this, block or remove them.',
+    block: 'Block',
+    blockQuestion: 'Tap again to block',
+    unblock: 'Unblock',
+    blockedNote: 'Blocked. Neither of you gets the other’s calls or position.',
+    remove: 'Remove friend',
+    removeQuestion: 'Tap again to remove',
+    gone: 'You are no longer friends.',
+  },
+  recordings: {
+    title: 'Recordings (simulated)',
+    hint: 'View, export and the 30-day lock',
+    simulated: 'This only shows the steps. No sound or picture was recorded, and there is no file.',
+    none: 'You have not called for help yet, so there is nothing here.',
+    name: (level, time) => `${time}, ${level}`,
+    upload: (done, all) => `Simulated upload: ${done} of ${all} parts`,
+    stillRunning: 'The call is still running, so there will be more parts.',
+    uploading: 'Not finished yet.',
+    uploadDone: 'All parts are uploaded.',
+    locked: (day) => `Locked until ${day}. Nobody can delete it before that`,
+    notLocked: 'Not locked. You can delete it early',
+    deletedOn: (day) => `Deleted automatically on ${day}. Export it before then if you need it.`,
+    export: 'Export (simulated)',
+    exporting: 'Preparing',
+    exportReady: 'Those were all the steps',
+    exportReadyNote: 'The real app will offer the file here. The simulation has none.',
+    remove: 'Delete',
+    removeQuestion: 'Tap again to delete',
+    cannotDelete:
+      'This cannot be deleted yet. “Help me now” recordings are locked for 30 days, even if someone takes your phone. A running call cannot be deleted either.',
+    gone: 'This recording was deleted.',
+    owner: 'Recordings belong to you only.',
+  },
+  privacy: {
+    title: 'Privacy and permissions',
+    hint: 'What is used now, and what will be',
+    trial: 'This trial asks for no permissions',
+    trialNote: 'It reads no location, contacts, microphone or camera and does not go online. Test data stays on this phone.',
+    later: 'Plans for the real app',
+    points: [
+      ['Location', 'Used only when you call, respond or count people nearby. Strangers see a rough area until they respond, and nothing once it ends.'],
+      ['Friends', 'Contacts are never read. Nobody else sees your list of friends.'],
+      ['Recordings', 'Made only during a call. They belong to you and are deleted after 30 days.'],
+      ['Notifications', 'For calls for help nearby. You can turn them off at any time.'],
+      ['Legal requests', 'A court or the police may legally demand what is stored on the server.'],
+    ],
+  },
+  community: {
+    title: 'Community',
+    off: 'Turn on “Get calls for help” in Settings > Who gets notified to see how many people are nearby.',
+    nearby: (distance, n) =>
+      n === null
+        ? `Fewer than 5 Whistle users have alerts on within ${miles(distance)}`
+        : `${n} Whistle users have alerts on within ${miles(distance)}`,
+    nearbyNote: 'Having alerts on does not mean they will come. These numbers are simulated.',
+    alerts: 'Calling for help now',
+    later: 'Not open yet',
+    followUp: 'Follow-ups',
+    places: 'Risky places',
+    ai: 'AI features',
+  },
   settings: {
     title: 'Settings',
     language: 'Language',
@@ -135,6 +321,5 @@ export const en: Strings = {
       too_many: 'Too many tries. Wait one minute and try again.',
       unconfirmed: 'No connection. Try again.',
     },
-    done: 'Done',
   },
 };

@@ -1,0 +1,26 @@
+appId: dev.whistle.prototype
+name: People nearby, what is not open yet, and the locked simulated recording
+---
+- runFlow: steps/fresh.yaml
+- tapOn: { id: tab-community }
+- extendedWaitUntil: { visible: ".*12 位.*", timeout: 5000 }
+- runFlow: { file: steps/scenario.yaml, env: { NAME: nobody } }
+- tapOn: { id: tab-community }
+- extendedWaitUntil: { visible: ".*不到 5 位.*", timeout: 15000 }
+- tapOn: { id: tab-whistle }
+- tapOn: { id: call-help_now }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- runFlow: steps/close.yaml
+- tapOn: { id: tab-settings }
+- scrollUntilVisible: { element: { id: open-recordings }, centerElement: true }
+- tapOn: { id: open-recordings }
+- assertVisible: { id: recordings-simulated }
+- tapOn: { id: recording }
+- scrollUntilVisible: { element: { id: export }, centerElement: true }
+- extendedWaitUntil: { visible: { id: export, enabled: true }, timeout: 30000 }
+- tapOn: { id: export }
+- extendedWaitUntil: { notVisible: { id: export }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: remove-recording }, centerElement: true }
+- tapOn: { id: remove-recording }
+- tapOn: { id: remove-recording-confirm }
+- extendedWaitUntil: { visible: { id: cannot-delete }, timeout: 5000 }

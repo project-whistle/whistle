@@ -6,6 +6,8 @@ export const color = {
   ink: '#2B300A',
   text: '#F4F3EF',
   dim: '#A8ABB0',
+  /** Solid, for something that lies on top. */
+  raised: '#2B2D32',
   /** See-through white, so panels pick up the glow behind them. */
   panel: 'rgba(255,255,255,0.07)',
   key: 'rgba(255,255,255,0.10)',

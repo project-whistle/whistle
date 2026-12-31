@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import {
   AccessibilityInfo,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -61,13 +63,39 @@ export function Button({
   );
 }
 
-/** Scrolls when large text needs it. `footer` stays at the thumb. */
+/** How much of a view the keyboard covers. Measured, because the tab bar comes and goes with it. */
+function useKeyboardOverlap(view: RefObject<ComponentRef<typeof View> | null>) {
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const [overlap, setOverlap] = useState(0);
+  const measure = useCallback(() => {
+    if (keyboardTop === null) return setOverlap(0);
+    view.current?.measureInWindow((_x, y, _width, height) => setOverlap(Math.max(0, y + height - keyboardTop)));
+  }, [keyboardTop, view]);
+  useEffect(measure, [measure]);
+  useEffect(() => {
+    const [show, hide] =
+      Platform.OS === 'ios'
+        ? (['keyboardWillShow', 'keyboardWillHide'] as const)
+        : (['keyboardDidShow', 'keyboardDidHide'] as const);
+    const listeners = [
+      Keyboard.addListener(show, (event) => setKeyboardTop(event.endCoordinates.screenY)),
+      Keyboard.addListener(hide, () => setKeyboardTop(null)),
+    ];
+    return () => listeners.forEach((listener) => listener.remove());
+  }, []);
+  return { overlap, measure };
+}
+
+/** Scrolls when large text needs it. `footer` stays at the thumb, above the keyboard. */
 export function Page({ children, footer, centered }: { children: ReactNode; footer?: ReactNode; centered?: boolean }) {
+  const view = useRef<ComponentRef<typeof View>>(null);
+  const { overlap, measure } = useKeyboardOverlap(view);
   return (
-    <View style={styles.page}>
+    <View ref={view} onLayout={measure} style={[styles.page, overlap > 0 && { paddingBottom: overlap }]}>
       <ScrollView
         contentContainerStyle={[styles.pageContent, centered && styles.pageCentered]}
         alwaysBounceVertical={false}
+        keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>

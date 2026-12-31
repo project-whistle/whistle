@@ -1,8 +1,10 @@
 import type { LocationAdapter, SirenAdapter } from '../adapters/types';
 import { ApiError, type WhistleApi } from '../api/WhistleApi';
-import type { CreateEvent, Level, NotifySettings, OwnEvent } from '../domain/types';
+import type { CreateEvent, Level, OwnEvent } from '../domain/types';
 import { wait, type Clock } from './clock';
+import { confirmed } from './confirmed';
 import { idle, reduceHelp, type HelpAction, type HelpState, type PinError, type Problem } from './helpState';
+import type { SettingsKeeper } from './SettingsKeeper';
 
 export const timing = {
   countdownMs: 3_000,
@@ -16,11 +18,11 @@ export const timing = {
   locationMs: 15_000,
   retryMs: [1_000, 2_000, 4_000, 5_000],
   quietRetryMs: [2_000, 5_000, 15_000, 30_000],
-  pinRetries: 2,
 };
 
 type Deps = {
   api: WhistleApi;
+  settings: SettingsKeeper;
   clock: Clock;
   location: LocationAdapter;
   siren: SirenAdapter;
@@ -33,7 +35,6 @@ const at = (delays: number[], index: number) => delays[Math.min(index, delays.le
 export class HelpController {
   private state: HelpState = idle;
   private listeners = new Set<() => void>();
-  private settings: NotifySettings = { mode: 'B', friend_radius_mi: 5, silent: false };
   private stopCountdown: (() => void) | null = null;
   private stopPoll: (() => void) | null = null;
   private stopLocation: (() => void) | null = null;
@@ -53,10 +54,7 @@ export class HelpController {
 
   /** The main screen does not wait for this: its buttons work right away. */
   start(): void {
-    this.deps.api.getSettings().then(
-      (settings) => (this.settings = settings),
-      () => undefined,
-    );
+    void this.deps.settings.load();
     void this.findRunningEvent();
   }
 
@@ -118,16 +116,22 @@ export class HelpController {
   private async submit(level: Level, lookFirst: boolean): Promise<void> {
     const { api, clock, newId } = this.deps;
     const startedAt = clock.now();
-    const key = newId();
-    const body: CreateEvent = {
-      level,
-      mode: this.settings.mode,
-      friend_radius_mi: this.settings.friend_radius_mi,
-      silent: this.settings.silent,
-      device_created_at: new Date(startedAt).toISOString(),
-      location: await this.currentLocation(),
+    const location = await this.currentLocation();
+    const request = () => {
+      const { mode, friend_radius_mi, silent } = this.notifySettings();
+      const body: CreateEvent = {
+        level,
+        mode,
+        friend_radius_mi,
+        silent,
+        device_created_at: new Date(startedAt).toISOString(),
+        location,
+      };
+      return { key: newId(), body };
     };
+    let { key, body } = request();
     let look = lookFirst;
+    let settingsChecked = false;
 
     for (let attempt = 0; !this.disposed; attempt++) {
       try {
@@ -141,6 +145,14 @@ export class HelpController {
         if (!(error instanceof ApiError)) throw error;
         if (error.code === 'ACTIVE_EVENT_EXISTS') {
           look = true;
+          continue;
+        }
+        // The backend insists on the saved settings. Being out of date must not stop a call for
+        // help: nothing was created, so fetch them and ask again as a new request.
+        if (error.code === 'INVALID_INPUT' && !settingsChecked) {
+          settingsChecked = true;
+          await this.deps.settings.load();
+          ({ key, body } = request());
           continue;
         }
         if (!error.outcomeUnknown) {
@@ -240,19 +252,17 @@ export class HelpController {
     this.dispatch(error ? { type: 'pin_refused', error } : { type: 'pin_accepted' });
   }
 
+  private notifySettings = () =>
+    this.deps.settings.getState() ?? { mode: 'B' as const, friend_radius_mi: 5, silent: false };
+
   /** null means the event has ended. */
   private async disarm(id: string, pin: string): Promise<PinError | null> {
-    const key = this.deps.newId();
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await this.deps.api.disarm(id, pin, key);
-        return null;
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-        if (error.code === 'EVENT_ENDED' || error.status === 404) return null;
-        if (!error.outcomeUnknown || error.status === 429 || attempt >= timing.pinRetries) return pinError(error);
-        await wait(this.deps.clock, at(timing.retryMs, attempt));
-      }
+    try {
+      await confirmed(this.deps, (key) => this.deps.api.disarm(id, pin, key));
+      return null;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      return error.code === 'EVENT_ENDED' || error.status === 404 ? null : pinError(error);
     }
   }
 
@@ -275,7 +285,7 @@ export class HelpController {
     this.state = reduceHelp(before, action);
     if (this.state === before) return;
     if (this.state.phase === 'active' && before.phase !== 'active') {
-      if (!this.settings.silent) {
+      if (!this.notifySettings().silent) {
         this.deps.siren.start(this.state.event.level === 'help_now' ? 'continuous' : 'intermittent');
       }
     } else if (before.phase === 'active' && this.state.phase !== 'active') {

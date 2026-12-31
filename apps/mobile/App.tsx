@@ -2,26 +2,33 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import type { HelpController } from './src/core/HelpController';
 import { devTools } from './src/devTools';
 import { strings, StringsProvider } from './src/i18n';
 import { clearPrefs, loadPrefs, savePrefs, type Prefs } from './src/prefs';
-import { backend, createController, store, world } from './src/services';
+import { backend, createServices, forgetEverything, store, world, type Services } from './src/services';
+import { AppProvider, useStore } from './src/ui/AppContext';
 import { Help } from './src/ui/Help';
 import { Backdrop } from './src/ui/Orb';
+import { AlertScreen } from './src/ui/screens/AlertScreen';
 import { Onboarding } from './src/ui/screens/Onboarding';
 import { Tabs } from './src/ui/Tabs';
 import { color, space } from './src/ui/theme';
 
-type Session = { controller: HelpController; prefs: Prefs };
+type Session = { services: Services; prefs: Prefs };
 
 /** Everything a cold start does. The developer panel can run it again. */
 async function openSession(): Promise<Session> {
   if (devTools) await devTools.restoreScenario(store, world);
   const prefs = await loadPrefs(store);
-  const controller = createController();
-  controller.start();
-  return { controller, prefs };
+  const services = createServices();
+  services.help.start();
+  services.alerts.start();
+  return { services, prefs };
+}
+
+function closeSession({ services }: Session) {
+  services.help.dispose();
+  services.alerts.dispose();
 }
 
 export default function App() {
@@ -29,15 +36,16 @@ export default function App() {
 
   useEffect(() => {
     let current = true;
-    void openSession().then((next) => (current ? setSession(next) : next.controller.dispose()));
+    void openSession().then((next) => (current ? setSession(next) : closeSession(next)));
     return () => {
       current = false;
     };
   }, []);
 
-  const restart = async () => {
-    session?.controller.dispose();
+  const restart = async (prepare?: () => Promise<unknown>) => {
+    if (session) closeSession(session);
     setSession(null);
+    await prepare?.();
     setSession(await openSession());
   };
 
@@ -49,20 +57,25 @@ export default function App() {
   );
 }
 
-function Main({ session, onRestart }: { session: Session; onRestart: () => Promise<void> }) {
-  const { controller } = session;
+type MainProps = { session: Session; onRestart: (prepare?: () => Promise<unknown>) => Promise<void> };
+
+function Main({ session, onRestart }: MainProps) {
+  const { services } = session;
   const [prefs, setPrefs] = useState(session.prefs);
   const [panelOpen, setPanelOpen] = useState(false);
-  const help = useSyncExternalStore(controller.subscribe, controller.getState);
+  const help = useSyncExternalStore(services.help.subscribe, services.help.getState);
+  const { open } = useStore(services.alerts);
   const t = strings[prefs.locale];
 
   useEffect(() => {
     const listener = AppState.addEventListener('change', (state) => {
       // "inactive" is a passing state, such as the notification shade being open.
-      if (state !== 'inactive') controller.setForeground(state === 'active');
+      if (state === 'inactive') return;
+      services.help.setForeground(state === 'active');
+      services.alerts.setForeground(state === 'active');
     });
     return () => listener.remove();
-  }, [controller]);
+  }, [services]);
 
   const change = (part: Partial<Prefs>) => {
     const next = { ...prefs, ...part };
@@ -79,11 +92,8 @@ function Main({ session, onRestart }: { session: Session; onRestart: () => Promi
           backend={backend}
           onScenario={() => void devTools?.saveScenario(store, world)}
           onRestart={() => void onRestart()}
-          onReset={async () => {
-            controller.dispose();
-            await Promise.all([backend.reset(), clearPrefs(store)]);
-            await onRestart();
-          }}
+          onReset={() => void onRestart(() => Promise.all([forgetEverything(), clearPrefs(store)]))}
+          onAlerts={() => void services.alerts.refresh()}
           onClose={() => setPanelOpen(false)}
         />
       );
@@ -93,38 +103,42 @@ function Main({ session, onRestart }: { session: Session; onRestart: () => Promi
         <Onboarding
           locale={prefs.locale}
           onLocale={(locale) => change({ locale })}
-          onPin={async (pin) => (await controller.savePin(pin)) === null}
+          onPin={async (pin) => (await services.help.savePin(pin)) === null}
           onDone={() => change({ onboarded: true })}
         />
       );
     }
-    if (help.phase !== 'idle') return <Help state={help} controller={controller} />;
-    return <Tabs controller={controller} locale={prefs.locale} onLocale={(locale) => change({ locale })} />;
+    // The person's own call always comes before anyone else's.
+    if (help.phase !== 'idle') return <Help state={help} controller={services.help} />;
+    if (open) return <AlertScreen open={open} />;
+    return <Tabs />;
   };
 
   // The tab bar leaves room for the home indicator itself.
-  const ownsBottom = prefs.onboarded && !panelOpen && help.phase === 'idle';
+  const ownsBottom = prefs.onboarded && !panelOpen && help.phase === 'idle' && !open;
 
   return (
     <StringsProvider value={t}>
-      <Backdrop />
-      <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
-        <Pressable
-          disabled={!devTools}
-          onPress={() => setPanelOpen((open) => !open)}
-          testID="sim-banner"
-          accessibilityLabel={t.simBanner}
-          hitSlop={10}
-          style={styles.banner}
-        >
-          <Text style={styles.bannerText} maxFontSizeMultiplier={1.5}>
-            {t.simBanner}
-          </Text>
-        </Pressable>
-        <SafeAreaView style={styles.flex} edges={ownsBottom ? [] : ['bottom']}>
-          {content()}
+      <AppProvider value={{ services, prefs, onPrefs: change }}>
+        <Backdrop />
+        <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
+          <Pressable
+            disabled={!devTools}
+            onPress={() => setPanelOpen((open) => !open)}
+            testID="sim-banner"
+            accessibilityLabel={t.simBanner}
+            hitSlop={10}
+            style={styles.banner}
+          >
+            <Text style={styles.bannerText} maxFontSizeMultiplier={1.5}>
+              {t.simBanner}
+            </Text>
+          </Pressable>
+          <SafeAreaView style={styles.flex} edges={ownsBottom ? [] : ['bottom']}>
+            {content()}
+          </SafeAreaView>
         </SafeAreaView>
-      </SafeAreaView>
+      </AppProvider>
     </StringsProvider>
   );
 }

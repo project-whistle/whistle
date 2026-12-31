@@ -2,9 +2,14 @@ import type { KeyValueStore } from '../src/adapters/types';
 import type { HttpRequest, HttpResponse, Transport } from '../src/api/transport';
 import { createWhistleApi } from '../src/api/WhistleApi';
 import type { Clock } from '../src/core/clock';
+import { AlertsController } from '../src/core/AlertsController';
+import { FriendsController } from '../src/core/FriendsController';
 import { HelpController } from '../src/core/HelpController';
+import { SettingsKeeper } from '../src/core/SettingsKeeper';
 import { FaultTransport } from '../src/dev/FaultTransport';
 import { MockBackend } from '../src/mock/MockBackend';
+import { MockRecordings } from '../src/mock/MockRecordings';
+import { SimulatedPhone } from '../src/mock/SimulatedPhone';
 import type { World } from '../src/mock/scenarios';
 
 const flush = async () => {
@@ -72,22 +77,18 @@ export async function phone(world: World = { scenario: 'responders' }) {
     },
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
+  const recordings = new MockRecordings(clock, store, backend);
   const launch = () => {
-    const controller = new HelpController({
-      api: createWhistleApi(transport),
-      clock,
-      siren,
-      newId,
-      location: {
-        current: async () =>
-          world.scenario === 'no_location'
-            ? null
-            : { lat: 0, lng: 0, accuracy_m: 10, captured_at: new Date(clock.now()).toISOString() },
-      },
-    });
-    controller.start();
-    return controller;
+    const api = createWhistleApi(transport);
+    const location = new SimulatedPhone(clock, () => world.scenario !== 'no_location');
+    const settings = new SettingsKeeper({ api, clock, store, newId });
+    const help = new HelpController({ api, settings, clock, siren, newId, location });
+    const alerts = new AlertsController({ api, clock, location, navigation: location, newId });
+    help.start();
+    alerts.start();
+    return { api, settings, recordings, help, alerts, friends: new FriendsController({ api, clock, newId }) };
   };
+  const first = launch();
 
   const device = {
     clock,
@@ -96,13 +97,21 @@ export async function phone(world: World = { scenario: 'responders' }) {
     backend,
     requests,
     siren,
-    help: launch(),
+    services: first,
+    help: first.help,
     async relaunch() {
       device.help.dispose();
-      device.help = launch();
+      device.services.alerts.dispose();
+      device.services = launch();
+      device.help = device.services.help;
       await clock.advance(1_000);
     },
     creates: () => requests.filter((r) => r.method === 'POST' && r.path === '/events'),
+    /** Lets time pass until this is done. */
+    async settle<T>(work: Promise<T>): Promise<T> {
+      await clock.advance(5_000);
+      return work;
+    },
     async callForHelp() {
       device.help.press('need_help');
       await clock.advance(5_000);

@@ -3,9 +3,10 @@ name: Switch to English and keep it after reopening
 ---
 - runFlow: steps/fresh.yaml
 - tapOn: { id: tab-settings }
-- tapOn: { id: language }
+- scrollUntilVisible: { element: { id: open-language }, centerElement: true }
+- tapOn: { id: open-language }
 - tapOn: { id: locale-en }
-- assertVisible: Settings
+- assertVisible: ".*Settings.*"
 - stopApp
 - launchApp
 - assertVisible: Simulation. No real call for help.

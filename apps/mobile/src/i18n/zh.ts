@@ -1,4 +1,5 @@
-import type { Direction, Level } from '../domain/types';
+import type { Direction, Friend, Level, Mode } from '../domain/types';
+import type { ActionError } from '../core/confirmed';
 import type { FailReason, PinError, Problem } from '../core/helpState';
 
 const directions: Record<Direction, string> = {
@@ -26,6 +27,11 @@ const pinErrors: Record<PinError, string> = {
   too_many: '试的次数太多，请等一分钟',
   unconfirmed: '没有连上，还没关闭。请再试一次',
 };
+const actionErrors: Record<ActionError, string> = {
+  refused: '没有改成，请再试一次。',
+  unconfirmed: '没有得到确认，不确定有没有改成。连上网后请再看一眼。',
+};
+const two = (n: number) => String(n).padStart(2, '0');
 
 export const zh = {
   /** How this language is listed in the picker, in its own words. */
@@ -33,7 +39,26 @@ export const zh = {
   simBanner: '模拟测试，不会真的求助',
   not911: '哨声不能代替 911。需要警察或救护车，请直接拨打 911。',
   tabs: { whistle: '哨声', community: '社区', settings: '设置' },
-  common: { next: '下一步', back: '返回', cancel: '取消', delete: '删除一位', digits: (n: number) => `已输入 ${n} 位，共 6 位` },
+  common: {
+    back: '返回',
+    cancel: '取消',
+    done: '完成',
+    save: '保存',
+    delete: '删除一位',
+    digits: (n: number) => `已输入 ${n} 位，共 6 位`,
+    loading: '正在读取',
+    noConnection: '现在连不上，看不到最新情况。',
+    errors: actionErrors,
+    separator: ' · ',
+    date: (time: number) => {
+      const d = new Date(time);
+      return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+    },
+    time: (time: number) => {
+      const d = new Date(time);
+      return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${two(d.getHours())}:${two(d.getMinutes())}`;
+    },
+  },
   levels,
   levelHints,
 
@@ -65,11 +90,13 @@ export const zh = {
     },
     radius: (miles: number) => `通知范围：${miles} 英里内`,
     widening: '响应的人不够时，会继续扩大',
-    noFriends: '你选了只通知好友，但没有可以通知的好友，所以没有人会收到。',
+    noFriends: '你选了只通知好友，但没有确认通知到任何好友。请当作没有人会收到。',
+    friendsOnly: '只通知好友',
     locationFresh: '位置已更新',
     locationStale: '位置不是最新的',
     locationMissing: '拿不到位置，暂时没法通知附近的人。',
     siren: '哨声：模拟中，不会出声',
+    recording: '录音录像：模拟中，没有真的在录',
     lost: (time: string) => `连接断了。下面是 ${time} 的情况，正在重新连接。`,
     close: '关闭求助',
   },
@@ -81,6 +108,50 @@ export const zh = {
     west: '西',
     me: '我',
     note: '雷达图只表示大致方向和距离。',
+  },
+
+  alert: {
+    title: (level: Level, friend: string | null) =>
+      friend ? `好友 ${friend}：${levels[level]}` : `附近有人：${levels[level]}`,
+    hide: '先收起来',
+    where: (direction: Direction, miles: number) =>
+      miles === 0 ? '就在附近' : `${directions[direction]}，约 ${miles} 英里`,
+    nowhere: '还不知道在哪里',
+    arrived: '你到附近了',
+    approxNote: '这是大概位置。响应后才能看到具体位置。',
+    exactNote: '这是对方最新的位置。结束后会马上清除。',
+    friendNote: '你们是好友，所以能直接看到具体位置。',
+    noPosition: '现在收不到对方的位置。',
+    responded: (n: number) => (n === 0 ? '还没有人响应' : `已有 ${n} 人响应`),
+    respondedNote: '人越多越安全。响应不等于已经到场。',
+    youResponded: '包括你。响应不等于已经到场。',
+    mightGo: '我可能会去',
+    sending: '正在告诉对方',
+    errors: {
+      refused: '没有发出去，对方不知道你会去。',
+      unconfirmed: '没有得到确认，不确定对方知不知道。请再试一次。',
+    } as Record<ActionError, string>,
+    navigate: '开始导航（模拟）',
+    stopNavigation: '停止导航',
+    navigating: '正在模拟走过去',
+    navigatingNote: '对方只看到你的大致方向和距离。',
+    stayBack: '不需要上前搏斗，在安全距离作证就好。',
+    together: '最好等两三个人一起靠近',
+    togetherNote: '到场、被看见，就能帮上忙。',
+    withNote: (note: string) => `会附上“${note}”`,
+    addNote: '附上一句自我描述（选填）',
+    lost: '连接断了，下面不一定是最新情况。正在重新连接。',
+    over: {
+      ended: { title: '求助已经结束', body: '位置已经清除。谢谢你愿意去。' },
+      no_access: { title: '看不到这次求助了', body: '它可能已经结束，或者对方不再通知你。位置已经清除。' },
+    },
+  },
+  note: {
+    title: '自我描述',
+    body: '响应时附上的一句话，例如“护士”“会急救”。选填，不要写姓名或电话。',
+    empty: '选填，响应时附上',
+    unverified: '没有人核实，别人会看到“未验证”。',
+    count: (n: number, max: number) => `${n} / ${max} 个字`,
   },
 
   pin: {
@@ -116,7 +187,122 @@ export const zh = {
     saving: '正在保存',
   },
 
-  community: { title: '社区', body: '附近开着通知的人数、事后说明和参考资料会放在这里。这一版还没有做。' },
+  notify: {
+    title: '通知谁',
+    whom: '我求助时，通知',
+    modes: {
+      A: { label: '好友', note: '只通知距离以内的好友。附近的陌生人不会收到。' },
+      B: { label: '附近的人', note: '从 0.5 英里开始，响应的人不够就扩大，最远 5 英里。' },
+      AB: { label: '好友和附近的人', note: '两种同时通知。' },
+    } as Record<Mode, { label: string; note: string }>,
+    nobody: '你还没有可以通知的好友。现在求助，没有人会收到。',
+    noFriendsYet: '你还没有可以通知的好友。现在只会通知附近的人。',
+    radius: '好友在多远以内才通知',
+    miles: (n: number) => `${n} 英里`,
+    less: '近一点',
+    more: '远一点',
+    silent: '静音发出',
+    silentNote: '手机不响，只通知别人。担心被盯上时用。',
+    receive: '接收附近的求助',
+    receiveNote: '收到后再决定去不去，不去也没关系。关掉后，附近的人和好友的求助都收不到。',
+  },
+  friends: {
+    title: '好友',
+    hint: '邀请、请求和单独的通知开关',
+    none: '还没有好友。',
+    warning: '你求助时，好友能直接看到你的具体位置。只加你信任的人。',
+    bothConfirm: '双方都确认才算好友。哨声不会读取你的通讯录。',
+    wantsToAdd: '想加你为好友',
+    accept: '接受',
+    decline: '拒绝',
+    waiting: '等对方确认',
+    state: (friend: Friend): string =>
+      friend.blocked
+        ? '已屏蔽'
+        : friend.notify_on_my_whistle
+          ? friend.receive_their_whistle
+            ? '互相通知'
+            : '不接收对方的求助'
+          : friend.receive_their_whistle
+            ? '我求助时不通知对方'
+            : '两边都不通知',
+    notNotified: '好友现在不会收到你的求助',
+    notNotifiedHint: '你选了只通知附近的人。点这里改成一起通知。',
+    invite: '邀请好友',
+    makeCode: '我明白，生成邀请码',
+    another: '再生成一个',
+    codeTitle: '把邀请码告诉对方',
+    codeNote: '24 小时内有效，只能用一次。模拟版里，几秒后会有测试好友来加你。',
+    enterCode: '输入邀请码',
+    sendRequest: '发送好友请求',
+    tryCode: '模拟版可以输入 TEST-1234。',
+    badCode: '这个邀请码不能用。可能输错了、过期了，或者已经用过。',
+    notify_on_my_whistle: '我求助时通知对方',
+    receive_their_whistle: '接收对方的求助',
+    notes: {
+      notify_on_my_whistle: '关掉后，对方收不到你的求助，也看不到你的位置。',
+      receive_their_whistle: '关掉后，对方求助时你不会收到。',
+    },
+    quietly: '改开关、屏蔽或删除，对方都不会收到提示。',
+    block: '屏蔽',
+    blockQuestion: '再点一次，确认屏蔽',
+    unblock: '取消屏蔽',
+    blockedNote: '已经屏蔽。你们互相收不到求助，也看不到位置。',
+    remove: '删除好友',
+    removeQuestion: '再点一次，确认删除',
+    gone: '你们已经不是好友了。',
+  },
+  recordings: {
+    title: '录音录像（模拟）',
+    hint: '查看、导出和 30 天锁定',
+    simulated: '这里只演示流程。没有录下任何声音或画面，也没有真的文件。',
+    none: '还没有求助过，所以没有记录。',
+    name: (level: string, time: string) => `${time}，${level}`,
+    upload: (done: number, all: number) => `模拟上传 ${done} / ${all} 段`,
+    stillRunning: '求助还在进行，段数会继续增加。',
+    uploading: '还没有传完。',
+    uploadDone: '全部传完。',
+    locked: (date: string) => `锁定到 ${date}，之前谁都不能删`,
+    notLocked: '没有锁定，可以提前删除',
+    deletedOn: (date: string) => `${date}自动删除。需要的话请在这之前导出。`,
+    export: '导出（模拟）',
+    exporting: '正在准备',
+    exportReady: '导出流程走完了',
+    exportReadyNote: '正式版会在这里给你下载文件。模拟版没有文件。',
+    remove: '删除',
+    removeQuestion: '再点一次，确认删除',
+    cannotDelete: '还不能删。“快来救我”的录像会锁定 30 天，别人拿到你的手机也删不掉。进行中的也不能删。',
+    gone: '这条记录已经删除。',
+    owner: '录音录像只属于你。',
+  },
+  privacy: {
+    title: '隐私和权限',
+    hint: '现在用了什么，以后会用什么',
+    trial: '这个试用版没有申请任何权限',
+    trialNote: '不读取位置、通讯录、麦克风或相机，也不联网。测试数据只留在这部手机上。',
+    later: '正式版打算这样做',
+    points: [
+      ['位置', '只在求助、响应和统计附近人数时使用。陌生人响应前只看到大概位置，结束后就看不到了。'],
+      ['好友', '不读取通讯录。好友名单不给别人看。'],
+      ['录音录像', '只在求助时录，只属于你，30 天后删除。'],
+      ['通知', '用来接收附近的求助。可以随时关掉。'],
+      ['法律要求', '保存在服务器上的内容，可能被法院或执法部门依法要求交出。'],
+    ] as [heading: string, body: string][],
+  },
+  community: {
+    title: '社区',
+    off: '要先在“设置 > 通知谁”里打开“接收附近的求助”，才能看到附近的人数。',
+    nearby: (miles: number, n: number | null) =>
+      n === null
+        ? `附近 ${miles} 英里内，不到 5 位哨声用户开着通知`
+        : `附近 ${miles} 英里内，${n} 位哨声用户开着通知`,
+    nearbyNote: '开着通知，不代表一定会来。这些都是模拟的数字。',
+    alerts: '正在求助的人',
+    later: '尚未开放',
+    followUp: '事后说明',
+    places: '危险地段',
+    ai: 'AI 功能',
+  },
   settings: {
     title: '设置',
     language: '语言',
@@ -135,7 +321,6 @@ export const zh = {
       too_many: '试的次数太多，请等一分钟再试。',
       unconfirmed: '没有连上，请再试一次。',
     } as Record<PinError, string>,
-    done: '完成',
   },
 };
 

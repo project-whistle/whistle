@@ -2,7 +2,6 @@
 export const scenarios = [
   'responders',
   'nobody',
-  'no_friends',
   'no_location',
   'offline',
   'reply_lost',
