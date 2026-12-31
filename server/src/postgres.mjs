@@ -1,4 +1,4 @@
-import {Store} from './store.mjs';
+import {StateStore} from './state-store.mjs';
 // Driver adapter: used only with an isolated synthetic PostgreSQL database.
 // Migrations run as a separate owner. The supplied pool must authenticate as
 // a dedicated login role granted only whistle_runtime, not a superuser.
@@ -16,4 +16,4 @@ export class PgAdapter {
  }
  async close(){await this.pool.end()}
 }
-export const fromPostgresPool=pool=>new Store(new PgAdapter(pool));
+export const fromPostgresPool=pool=>new StateStore(new PgAdapter(pool));

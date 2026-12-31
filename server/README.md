@@ -28,3 +28,9 @@ A-stage API is the reference: global-infra/INFRA-006/API.md. Local mock uses PGl
 - Optional Mac-only persistence: set `WHISTLE_MOCK_DB_DIR=./data/mock-db npm start` (gitignored). Optional `WHISTLE_MOCK_METRICS=1` logs aggregate counts every 30 seconds; no HTTP admin route. Never set a production DB path. Defaults remain ephemeral, loopback only.
 - Physical synthetic PGlite backup/restore test preserves typed state, push budget and ACL. PostgreSQL CI additionally exercises pg_dump/restore into a separate disposable database; result pending actual runner execution.
 - CI-only pg@8.16.3 installed in ephemeral runner without changing npm lock; no production driver dependency or runnable production deployment. Default npm test does not require network.
+
+### C1-A pre-adaptation (synthetic only)
+
+`src/fetch-adapter.mjs` provides a bounded Fetch transport tested in Node with injected mock auth and core; its default Worker export always returns 503, including health, and scheduled is a no-op. No deployment manifest, public endpoint, database credential or real provider. `state-store.mjs` separates portable transaction logic from PGlite/filesystem; `postgres.mjs` imports only the portable store. `test/pilot-sql-smoke.sql` is an administrator-only, rollback-only SQL smoke for an empty isolated database (not a runtime-role or concurrency acceptance).
+
+Pending: native workerd harness, nodejs_compat with compatible PG driver and a dedicated restricted login, multi-connection tests, actual restore, runtime CPU measurement (particularly scrypt), bounded durable scheduling, auth/secret separation, cost limits and isolation. Do not weaken PIN hashing to meet free CPU constraints. Never deploy this branch or enable cloud business routes. No cloud endpoint is provided to the app.
