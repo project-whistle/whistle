@@ -1,4 +1,4 @@
-import { newId, person, PIN, startBackend, stopBackend, until } from './backend';
+import { at, newId, person, PIN, startBackend, stopBackend, until } from './backend';
 
 const here = { lat: 0, lng: 0 };
 const nearby = { lat: 0.0042, lng: 0.0045 };
@@ -48,6 +48,39 @@ describe('calling for help', () => {
     expect(await api.getActiveEvent()).toBeNull();
   });
 
+  it('refuses the same key with other content', async () => {
+    const { api, call } = person(7);
+    const key = newId();
+    const event = await call('help_now', null, key);
+    await expect(call('need_help', null, key)).rejects.toMatchObject({ status: 409 });
+    expect((await api.getActiveEvent())!.id).toBe(event.id);
+    await api.disarm(event.id, PIN, newId());
+  });
+
+  // Also what happens to a phone whose clock is wrong by more than two minutes. The contract names
+  // 409 STALE_REQUEST for this, the backend answers 400.
+  it('refuses a call that seems too old', async () => {
+    const { api } = person(7);
+    const { mode, friend_radius_mi, silent } = await api.getSettings();
+    const device_created_at = new Date(Date.now() - 125_000).toISOString();
+    await expect(
+      api.createEvent({ level: 'help_now', mode, friend_radius_mi, silent, device_created_at, location: null }, newId()),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
+  });
+
+  it('keeps the newest position when an older one arrives late', async () => {
+    const [caller, helper] = [person(7), person(6)];
+    const event = await caller.call('help_now', null);
+    expect(event.location_status).toBe('unavailable');
+    await helper.standAt(here);
+    await caller.api.updateLocation(event.id, 2, at(nearby), newId());
+    await caller.api.updateLocation(event.id, 1, at(here), newId()).catch(() => undefined);
+    await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
+    expect((await helper.api.respond(event.id, null, newId())).exact).toMatchObject(nearby);
+    await caller.api.disarm(event.id, PIN, newId());
+    await helper.api.leaveSquare(newId());
+  });
+
   it('refuses settings that differ from the saved ones', async () => {
     const { api } = person(2);
     const input = {
@@ -93,6 +126,9 @@ describe('answering a call', () => {
       responder_count: 1,
       approach: [{ from: 'SW', distance_mi: 0.4, count: 1 }],
     });
+    // Answering twice counts once, and a direction nobody repeats goes away.
+    expect(await helper.api.respond(event.id, '护士', newId())).toMatchObject({ responder_count: 1 });
+    await until(() => caller.api.getEvent(event.id), (now) => now.approach.length === 0, 30_000);
     await caller.api.disarm(event.id, PIN, newId());
     expect(await helper.api.getAlerts()).toHaveLength(0);
     expect(await helper.api.getAlert(event.id)).toMatchObject({ status: 'ended', exact: null, approx: null });
@@ -120,6 +156,8 @@ it('makes friends, lets them see more, and cuts them off when blocked', async ()
   await friend.api.requestFriend(code, newId());
   await expect(friend.api.requestFriend(code, newId())).rejects.toMatchObject({ status: 404 });
   expect(await friend.api.getFriendRequests()).toMatchObject([{ direction: 'outgoing', status: 'pending' }]);
+  // Not in contract 0.1 yet. The app says so instead of pretending.
+  await expect(friend.api.requestFriendByPhone('+1 212 555 0101', newId())).rejects.toMatchObject({ status: 400 });
   const [request] = await me.api.getFriendRequests();
   expect(request).toMatchObject({ direction: 'incoming', display_name: 'Synthetic 15' });
   await me.api.decideRequest(request!.id, 'accept', newId());

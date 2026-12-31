@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { phone } from '../../test/fakes';
 import { strings, StringsProvider } from '../i18n';
 import type { Prefs } from '../prefs';
@@ -13,13 +13,13 @@ jest.useFakeTimers();
 type Phone = Awaited<ReturnType<typeof phone>>;
 const { zh } = strings;
 
-function Main({ services }: { services: Services }) {
+function Main({ services, ...tabs }: { services: Services } & ComponentProps<typeof Tabs>) {
   const [prefs, setPrefs] = useState<Prefs>({ locale: 'zh', onboarded: true, note: '' });
   const { open } = useStore(services.alerts);
   return (
     <StringsProvider value={zh}>
       <AppProvider value={{ services, prefs, onPrefs: (part) => setPrefs({ ...prefs, ...part }) }}>
-        {open ? <AlertScreen open={open} /> : <Tabs />}
+        {open ? <AlertScreen open={open} /> : <Tabs {...tabs} />}
       </AppProvider>
     </StringsProvider>
   );
@@ -110,11 +110,71 @@ it('says what a friend can see before a code is made', async () => {
   const device = await open();
   await press(device, 'tab-settings');
   await press(device, 'open-friends');
-  await press(device, 'invite');
+  await press(device, 'add');
   expect(screen.getByText(zh.friends.warning)).toBeTruthy();
-  expect(screen.queryByTestId('invite-code')).toBeNull();
-  await press(device, 'make-code');
+  expect(device.requests.some((r) => r.path === '/friends/invites')).toBe(false);
+  await press(device, 'add-face-to-face');
   expect(screen.getByTestId('invite-code')).toHaveTextContent(/^TEST-/);
+  expect(screen.getByTestId('qr-code')).toBeTruthy();
+  // Whoever scanned it shows up on the same page.
+  await pass(device, 9_000);
+  await press(device, 'accept-friend');
+  expect(screen.getByTestId('friend-added')).toBeTruthy();
+  expect(device.services.friends.getState().friends).toHaveLength(1);
+});
+
+it('sends one number from the contacts and never says who has an account', async () => {
+  const device = await open();
+  await press(device, 'tab-settings');
+  await press(device, 'open-friends');
+  const ask = async (name: string) => {
+    await press(device, 'add');
+    await press(device, 'add-by-contact');
+    await fireEvent.changeText(screen.getByTestId('contact-search'), name);
+    await press(device, 'contact');
+    device.requests.length = 0;
+    await press(device, 'send-to-contact');
+    expect(screen.getByText(zh.addFriend.sentNote)).toBeTruthy();
+    const sent = device.requests.filter((r) => r.method === 'POST');
+    await press(device, 'contact-done');
+    await press(device, 'back');
+    return sent.map((r) => r.body);
+  };
+  expect(await ask('maya')).toEqual([{ phone: '+1 212 555 0101' }]);
+  // Nobody with this number uses the app. It looks exactly the same.
+  expect(await ask('0104')).toEqual([{ phone: '+1 212 555 0104' }]);
+  await pass(device, 10_000);
+  const { friends, requests } = device.services.friends.getState();
+  expect(friends.map((f) => f.display_name)).toEqual(['Maya (test)']);
+  expect(requests.map((r) => r.display_name)).toEqual(['+1 212 555 0104']);
+});
+
+it('fills in a scanned code but leaves the decision to the person', async () => {
+  const device = await phone();
+  const shown = jest.fn();
+  await render(<Main services={device.services} scanned="TEST-1234" onShown={shown} />);
+  await pass(device, 1_000);
+  expect(shown).toHaveBeenCalled();
+  expect(screen.getByText(zh.addFriend.scanned)).toBeTruthy();
+  expect(screen.getByTestId('code-field').props.value).toBe('TEST-1234');
+  expect(device.requests.some((r) => r.path === '/friends/requests' && r.method === 'POST')).toBe(false);
+  await press(device, 'send-request');
+  expect(device.requests.find((r) => r.method === 'POST')!.body).toEqual({ invite_code: 'TEST-1234' });
+});
+
+it('lets someone on the way whistle back, but only after they answered', async () => {
+  const device = await open();
+  await device.backend.simulateAlert('help_now', false);
+  await pass(device, 6_000);
+  await press(device, 'open-alert');
+  expect(screen.queryByTestId('blow-whistle')).toBeNull();
+  await press(device, 'might-go');
+  await press(device, 'blow-whistle');
+  expect(device.whistle.play).toHaveBeenCalledWith('answer', 3);
+  expect(screen.getByTestId('stop-whistle')).toBeTruthy();
+  await pass(device, 6_000);
+  expect(screen.getByTestId('blow-whistle')).toBeTruthy();
+  expect(device.whistle.stop).toHaveBeenCalled();
 });
 
 it('asks once more before a friend is removed', async () => {

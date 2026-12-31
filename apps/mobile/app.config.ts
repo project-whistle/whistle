@@ -12,6 +12,8 @@ const localHttp = process.env.WHISTLE_RELEASE !== '1';
 const config: ExpoConfig = {
   name: 'Whistle Dev',
   slug: 'whistle-prototype',
+  // Opens the app from an invite, see src/core/inviteLink.ts.
+  scheme: 'whistle-prototype',
   version: '0.1.0',
   orientation: 'default',
   icon: './assets/icon.png',

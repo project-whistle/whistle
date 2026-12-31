@@ -7,6 +7,7 @@ import { BackButton, Message } from '../form';
 import { Badge, Button, LinkRow, Page, Panel, Row, Txt, useAnnounce, useLandscape } from '../parts';
 import { TargetRadar } from '../Radar';
 import { color } from '../theme';
+import { WhistleBar } from '../WhistleButton';
 import { NoteScreen } from './NoteScreen';
 
 /** Someone else needs help. One question only: might you go? */
@@ -64,15 +65,20 @@ export function AlertScreen({ open }: { open: OpenAlert }) {
           onPress={() => void alerts.respond(prefs.note || null)}
           testID="might-go"
         />
-      ) : navigating ? (
-        <Button label={t.alert.stopNavigation} onPress={() => alerts.stopNavigation()} testID="stop-navigation" />
       ) : (
-        <Button
-          label={t.alert.navigate}
-          disabled={!alert.exact}
-          onPress={() => alerts.startNavigation()}
-          testID="navigate"
-        />
+        <WhistleBar place="alert" look="quiet">
+          {navigating ? (
+            <Button fill label={t.alert.stopNavigation} onPress={() => alerts.stopNavigation()} testID="stop-navigation" />
+          ) : (
+            <Button
+              fill
+              label={t.alert.navigate}
+              disabled={!alert.exact}
+              onPress={() => alerts.startNavigation()}
+              testID="navigate"
+            />
+          )}
+        </WhistleBar>
       )}
       <BackButton onPress={() => alerts.close()} />
     </>
@@ -114,6 +120,7 @@ export function AlertScreen({ open }: { open: OpenAlert }) {
           note={alert.responded ? t.alert.youResponded : t.alert.respondedNote}
         />
         <Row icon="hand" text={t.alert.together} note={t.alert.togetherNote} />
+        {alert.responded ? <Row icon="whistle" text={t.alert.friendly} note={t.alert.friendlyNote} /> : null}
         {navigating ? <Row icon="pin" text={t.alert.navigating} note={t.alert.navigatingNote} /> : null}
         {alert.responded ? null : (
           <LinkRow

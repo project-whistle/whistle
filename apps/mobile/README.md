@@ -3,7 +3,7 @@
 One React Native + TypeScript codebase for iOS and Android, built with Expo.
 
 **This is a simulation.** It sends no notifications, never reads your location, records nothing,
-makes no sound and contacts no server outside this computer. It is not a replacement for 911. All people, positions and
+makes no sound unless someone taps “Whistle”, and contacts no server outside this computer. It is not a replacement for 911. All people, positions and
 PINs in the code and tests are invented.
 
 ## Run it
@@ -53,6 +53,21 @@ maestro test e2e-local   # while `npm run backend` is running
 The contract tests run the app's own code against the real backend, on a port of their own.
 Lost connections, timeouts, 503 and 429 are injected inside the app. The banner says so.
 
+## The two whistles
+
+Everyone blows the same two sounds, so that people who help can recognise each other: short, short,
+long. "Help" climbs, "coming" comes down. They are computed by `npm run whistle`, not recorded, and
+may be reused by any other app that wants to be recognised.
+
+## Add a friend
+
+The button at the top is on every tab. The QR code holds a `whistle-prototype://add?code=…` link, so
+the camera app of the other phone can read it. A link only fills in the code and never sends anything.
+In a simulator: `xcrun simctl openurl booted "whistle-prototype://add?code=TEST-1234"`.
+
+Contacts are simulated. Adding someone by phone number is a proposed extension of the contract: the
+backend from `server/` does not have it yet, and the app says so.
+
 ## Prepare a release build
 
 `WHISTLE_RELEASE=1 npx expo prebuild --clean` also removes the permission for plain HTTP to this
@@ -72,9 +87,10 @@ missing, and the picker lists the new language by itself.
 | `src/core` | Calling for help, answering others, friends and settings, in plain TypeScript with an injected clock. |
 | `src/api` | The app API (contract 0.1), the HTTP connection and strict checks on every reply. |
 | `src/mock` | A stand-in backend that runs inside the app. |
-| `src/adapters` | Interfaces for what the phone provides. Only secure storage is real. |
+| `src/adapters` | Interfaces for what the phone provides. Only secure storage and the hand-blown whistle are real. |
+| `modules/whistle-sound` | Plays the two whistles. iOS only so far. |
 | `src/dev` | Developer panel, fault injection and the link to the local backend. |
-| `scripts` | The local backend with its invented people. |
+| `scripts` | The local backend with its invented people, and the program that computes the whistles. |
 | `e2e`, `e2e-local` | Maestro flows shared by both platforms. |
 
 One rule shapes the code: the app never claims more than it knows. An unconfirmed request is shown

@@ -1,9 +1,11 @@
 import type {
+  Contact,
   KeyValueStore,
   LocationAdapter,
   NavigationAdapter,
   RecordingsAdapter,
   SirenAdapter,
+  WhistleAdapter,
 } from '../adapters/types';
 import type { Transport } from '../api/transport';
 import { createWhistleApi } from '../api/WhistleApi';
@@ -13,6 +15,7 @@ import { FriendsController } from './FriendsController';
 import { HelpController } from './HelpController';
 import { PresenceKeeper } from './PresenceKeeper';
 import { SettingsKeeper } from './SettingsKeeper';
+import { WhistleController } from './WhistleController';
 
 type Parts = {
   transport: Transport;
@@ -20,19 +23,22 @@ type Parts = {
   store: KeyValueStore;
   phone: LocationAdapter & NavigationAdapter;
   siren: SirenAdapter;
+  whistle: WhistleAdapter;
+  contacts: Contact[];
   recordings: RecordingsAdapter;
   newId: () => string;
 };
 
 /** Everything that lives from one app start to the next. */
-export function buildServices({ transport, clock, store, phone, siren, recordings, newId }: Parts) {
+export function buildServices({ transport, clock, store, phone, siren, whistle: sound, contacts, recordings, newId }: Parts) {
   const api = createWhistleApi(transport);
   const settings = new SettingsKeeper({ api, clock, store, newId });
   const help = new HelpController({ api, settings, clock, location: phone, siren, newId });
   const alerts = new AlertsController({ api, clock, location: phone, navigation: phone, newId });
   const presence = new PresenceKeeper({ api, settings, clock, location: phone, store, newId });
   const friends = new FriendsController({ api, clock, newId });
-  const running = [help, alerts, presence];
+  const whistle = new WhistleController({ clock, whistle: sound });
+  const running = [help, alerts, presence, whistle];
   return {
     api,
     settings,
@@ -40,6 +46,8 @@ export function buildServices({ transport, clock, store, phone, siren, recording
     help,
     alerts,
     friends,
+    whistle,
+    contacts,
     start() {
       const follow = () => {
         const state = help.getState();
@@ -47,6 +55,16 @@ export function buildServices({ transport, clock, store, phone, siren, recording
       };
       help.subscribe(follow);
       follow();
+      help.subscribe(() => {
+        const { phase } = help.getState();
+        if (phase === 'idle' || phase === 'countdown') whistle.leave('help');
+        // The person's own call may have to stay silent.
+        if (phase !== 'idle') (['alert', 'try'] as const).forEach((place) => whistle.leave(place));
+      });
+      alerts.subscribe(() => {
+        const { open } = alerts.getState();
+        if (!open || open.over) whistle.leave('alert');
+      });
       running.forEach((service) => service.start());
     },
     setForeground: (foreground: boolean) => running.forEach((service) => service.setForeground(foreground)),

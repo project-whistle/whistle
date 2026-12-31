@@ -143,6 +143,7 @@ export function TextField({
   value,
   onChange,
   onSubmit,
+  hint,
   autoFocus,
   testID,
 }: {
@@ -150,12 +151,16 @@ export function TextField({
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  /** Shown while the field is empty. */
+  hint?: string;
   autoFocus?: boolean;
   testID: string;
 }) {
   return (
     <TextInput
       accessibilityLabel={label}
+      placeholder={hint}
+      placeholderTextColor={color.dim}
       value={value}
       onChangeText={onChange}
       onSubmitEditing={onSubmit}

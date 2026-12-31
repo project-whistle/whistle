@@ -3,6 +3,7 @@ import type { HttpRequest, HttpResponse, Transport } from '../api/transport';
 import { wait, type Clock } from '../core/clock';
 import type { DevBackend } from '../dev/DevBackend';
 import type { Approach, CreateEvent, FriendChange, Level, Mode, PinChange, Settings } from '../domain/types';
+import { accountOf } from './contacts';
 import {
   alertPosition,
   othersAfterS,
@@ -352,9 +353,10 @@ export class MockBackend implements Transport, DevBackend {
       const expires = new Date(this.clock.now() + 24 * 3600_000).toISOString();
       result = ok({ invite_code: code, expires_at: expires }, 201);
     } else if (method === 'POST' && path === '/friends/requests') {
-      const { invite_code } = body as { invite_code: string };
+      const { invite_code = '', phone } = body as { invite_code?: string; phone?: string };
       const usable = /^TEST-\w+$/i.test(invite_code) && !data.invites.some((invite) => invite.code === invite_code);
-      result = usable ? ok({ request_id: this.addRequest('outgoing').id, status: 'pending' }, 201) : notFound;
+      if (phone) result = ok({ request_id: this.requestByPhone(phone).id, status: 'pending' }, 201);
+      else result = usable ? ok({ request_id: this.addRequest('outgoing').id, status: 'pending' }, 201) : notFound;
     } else if (method === 'POST' && id === 'requests' && action === 'decision') {
       result = this.decide(path.split('/')[3]!, (body as { decision: 'accept' | 'decline' }).decision);
     } else {
@@ -387,8 +389,11 @@ export class MockBackend implements Transport, DevBackend {
     data.invites = data.invites.filter((invite) => !ready(invite));
     for (const request of data.requests) {
       if (request.direction !== 'outgoing' || request.status !== 'pending' || !ready(request)) continue;
+      const name = request.display_name.startsWith('+') ? accountOf(request.display_name) : request.display_name;
+      // A number without an account looks like a person who does not answer.
+      if (!name) continue;
       request.status = 'accepted';
-      this.addFriend(request.display_name);
+      this.addFriend(name);
     }
   }
 
@@ -400,11 +405,17 @@ export class MockBackend implements Transport, DevBackend {
     return testNames.find((name) => !taken.includes(name)) ?? `Test ${taken.length + 1}`;
   }
 
-  private addRequest(direction: 'incoming' | 'outgoing'): StoredRequest {
+  /** Until the other person accepts, all there is to see is the number that was typed in. */
+  private requestByPhone(phone: string): StoredRequest {
+    const waiting = this.data.requests.find((r) => r.status === 'pending' && r.display_name === phone);
+    return waiting ?? this.addRequest('outgoing', phone);
+  }
+
+  private addRequest(direction: 'incoming' | 'outgoing', display_name = this.freeName()): StoredRequest {
     const request: StoredRequest = {
       id: this.newId(),
       direction,
-      display_name: this.freeName(),
+      display_name,
       status: 'pending',
       at: this.clock.now(),
     };

@@ -5,6 +5,7 @@ import { useStrings } from '../../i18n';
 import { Orb } from '../Orb';
 import { Badge, Button, Page, Txt, useAnnounce } from '../parts';
 import { levelLook } from '../theme';
+import { WhistleBar } from '../WhistleButton';
 
 /** No waves here: they would look as if the call were already out. */
 export function SubmittingScreen({ level, problem }: { level: Level; problem: Problem | null }) {
@@ -12,7 +13,16 @@ export function SubmittingScreen({ level, problem }: { level: Level; problem: Pr
   const title = problem ? t.submitting.unknownTitle : t.submitting.title;
   useAnnounce(title);
   return (
-    <Page centered footer={<Txt kind="note" center>{t.not911}</Txt>}>
+    <Page
+      centered
+      footer={
+        <>
+          <Txt kind="note" center>{t.not911}</Txt>
+          {/* The one thing that helps while nobody has been told yet. */}
+          <WhistleBar place="help" look="quiet" />
+        </>
+      }
+    >
       <Orb level={level} size={132} halo={20}>
         <ActivityIndicator size="large" color={levelLook[level].ink} />
       </Orb>
@@ -42,7 +52,9 @@ export function FailedScreen({
       footer={
         <>
           <Button label={t.failed.retry} onPress={onRetry} testID="retry" />
-          <Button look="quiet" label={t.failed.dismiss} onPress={onDismiss} testID="dismiss-failure" />
+          <WhistleBar place="help" look="quiet">
+            <Button fill look="quiet" label={t.failed.dismiss} onPress={onDismiss} testID="dismiss-failure" />
+          </WhistleBar>
         </>
       }
     >

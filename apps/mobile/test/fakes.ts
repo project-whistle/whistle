@@ -4,6 +4,7 @@ import type { Clock } from '../src/core/clock';
 import { buildServices } from '../src/core/buildServices';
 import { FaultTransport } from '../src/dev/FaultTransport';
 import { MockBackend } from '../src/mock/MockBackend';
+import { simulatedContacts } from '../src/mock/contacts';
 import { MockRecordings } from '../src/mock/MockRecordings';
 import { SimulatedPhone } from '../src/mock/SimulatedPhone';
 import type { World } from '../src/mock/scenarios';
@@ -74,10 +75,21 @@ export async function phone(start: Partial<World> = {}) {
     },
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
+  const whistle = { play: jest.fn(async () => 1), stop: jest.fn(async () => undefined) };
   const recordings = new MockRecordings(clock, store);
   const launch = () => {
     const phone = new SimulatedPhone(clock, () => world.scenario !== 'no_location');
-    const services = buildServices({ transport, clock, store, phone, siren, recordings, newId });
+    const services = buildServices({
+      transport,
+      clock,
+      store,
+      phone,
+      siren,
+      whistle,
+      contacts: simulatedContacts,
+      recordings,
+      newId,
+    });
     services.start();
     return services;
   };
@@ -90,6 +102,7 @@ export async function phone(start: Partial<World> = {}) {
     backend,
     requests,
     siren,
+    whistle,
     services: first,
     help: first.help,
     async relaunch() {

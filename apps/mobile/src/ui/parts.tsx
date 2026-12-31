@@ -31,12 +31,17 @@ export function Button({
   label,
   onPress,
   look = 'main',
+  icon,
+  fill,
   disabled,
   testID,
 }: {
   label: string;
   onPress: () => void;
   look?: 'main' | 'quiet';
+  icon?: IconName;
+  /** As tall as its neighbour, whose label may need two lines. */
+  fill?: boolean;
   disabled?: boolean;
   testID?: string;
 }) {
@@ -49,10 +54,12 @@ export function Button({
       testID={testID}
       style={({ pressed }) => [
         styles.button,
+        fill && { flexGrow: 1 },
         { backgroundColor: look === 'main' ? color.text : color.key },
         (pressed || disabled) && styles.faded,
       ]}
     >
+      {icon ? <Icon name={icon} size={22} tint={look === 'main' ? color.night : color.text} /> : null}
       <Text
         maxFontSizeMultiplier={1.5}
         style={[styles.buttonText, { color: look === 'main' ? color.night : color.text }]}
@@ -198,6 +205,8 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   strong: { fontWeight: '600' },
   button: {
+    flexDirection: 'row',
+    gap: space.s,
     minHeight: touch,
     borderRadius: touch / 2,
     paddingHorizontal: space.l,
@@ -205,7 +214,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  buttonText: { flexShrink: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   faded: { opacity: 0.6 },
   page: { flex: 1 },
   pageWide: { flexDirection: 'row' },

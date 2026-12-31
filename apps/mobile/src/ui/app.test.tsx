@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useSyncExternalStore } from 'react';
 import { phone, PIN } from '../../test/fakes';
-import type { HelpController } from '../core/HelpController';
 import { locales, strings, StringsProvider } from '../i18n';
+import { AppProvider } from './AppContext';
 import { Help } from './Help';
 import { NewPin } from './NewPin';
 import { ChangePinScreen } from './screens/Settings';
@@ -13,15 +13,18 @@ jest.useFakeTimers();
 type Phone = Awaited<ReturnType<typeof phone>>;
 const { zh } = strings;
 
-function Screen({ controller }: { controller: HelpController }) {
+function Screen({ services }: { services: Phone['services'] }) {
+  const controller = services.help;
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   return (
     <StringsProvider value={zh}>
+      <AppProvider value={{ services, prefs: { locale: 'zh', onboarded: true, note: '' }, onPrefs: () => undefined }}>
       {state.phase === 'idle' ? (
         <WhistleScreen onPress={(level) => controller.press(level)} />
       ) : (
         <Help state={state} controller={controller} />
       )}
+      </AppProvider>
     </StringsProvider>
   );
 }
@@ -33,7 +36,7 @@ const type = async (pin: string) => {
 
 const open = async (scenario: Phone['world']['scenario'] = 'responders') => {
   const device = await phone({ scenario });
-  await render(<Screen controller={device.help} />);
+  await render(<Screen services={device.services} />);
   return device;
 };
 
@@ -50,6 +53,29 @@ it('goes from one press to a running call, saying only what is known', async () 
   expect(screen.getByText('4 人响应')).toBeTruthy();
   expect(screen.getByText('3 人从北边过来，约 0.3 英里')).toBeTruthy();
   expect(screen.getByText('响应表示可能会来，不等于已经到场。')).toBeTruthy();
+});
+
+it('asks once more before a silent call makes a sound', async () => {
+  const device = await open();
+  await act(() => device.settle(device.services.settings.change({ silent: true })));
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  await fireEvent.press(screen.getByTestId('blow-whistle'));
+  expect(device.whistle.play).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByTestId('blow-whistle-confirm'));
+  expect(device.whistle.play).toHaveBeenCalledWith('call', 0);
+  await fireEvent.press(screen.getByTestId('stop-whistle'));
+  expect(screen.getByTestId('blow-whistle')).toBeTruthy();
+});
+
+it('can whistle while nobody could be told yet', async () => {
+  const device = await open();
+  device.world.scenario = 'offline';
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  expect(screen.getByTestId('submitting')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('blow-whistle'));
+  expect(device.whistle.play).toHaveBeenCalledWith('call', 0);
 });
 
 it('says that nobody will receive a friends-only call without friends', async () => {

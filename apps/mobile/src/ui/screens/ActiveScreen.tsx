@@ -5,6 +5,7 @@ import { Button, Panel, Row, Txt, useAnnounce, useLandscape } from '../parts';
 import { Message } from '../form';
 import { PinPad } from '../PinPad';
 import { Radar } from '../Radar';
+import { WhistleBar } from '../WhistleButton';
 import { color, space } from '../theme';
 
 type Active = Extract<HelpState, { phase: 'active' }>;
@@ -30,7 +31,7 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
       size={landscape ? Math.min(height - 110, width * 0.42) : Math.min(width - 48, Math.max(height * 0.33, 250), 420)}
     />
   );
-  const close = <Button look="quiet" label={t.active.close} onPress={onClose} testID="close-help" />;
+  const close = <Button fill look="quiet" label={t.active.close} onPress={onClose} testID="close-help" />;
 
   return (
     <View style={[styles.screen, landscape && styles.wide]}>
@@ -88,7 +89,9 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
             {event.approach.length > 0 ? `${t.radar.note}\n${t.not911}` : t.not911}
           </Txt>
         </ScrollView>
-        <View style={styles.footer}>{close}</View>
+        <View style={styles.footer}>
+          <WhistleBar place="help">{close}</WhistleBar>
+        </View>
       </View>
     </View>
   );

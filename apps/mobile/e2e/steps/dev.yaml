@@ -2,4 +2,6 @@ appId: dev.whistle.prototype
 ---
 - tapOn: { id: sim-banner }
 - scrollUntilVisible: { element: { id: "${BUTTON}" }, centerElement: true }
+# A list that still moves would make the tap land elsewhere.
+- waitForAnimationToEnd
 - tapOn: { id: "${BUTTON}" }

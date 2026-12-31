@@ -12,9 +12,10 @@ name: Friends only without friends, then invite, accept, mute, block, remove
 - runFlow: steps/close.yaml
 - tapOn: { id: tab-settings }
 - tapOn: { id: open-friends }
-- tapOn: { id: invite }
-- tapOn: { id: make-code }
+- tapOn: { id: add }
+- tapOn: { id: add-face-to-face }
 - extendedWaitUntil: { visible: { id: invite-code }, timeout: 5000 }
+- tapOn: { id: back }
 - tapOn: { id: back }
 - extendedWaitUntil: { visible: { id: accept-friend }, timeout: 20000 }
 - tapOn: { id: accept-friend }

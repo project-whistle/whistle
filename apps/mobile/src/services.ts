@@ -1,11 +1,13 @@
 import * as Crypto from 'expo-crypto';
 import { secureStore } from './adapters/secureStore';
+import { whistleSound } from './adapters/whistleSound';
 import type { SirenAdapter } from './adapters/types';
 import type { Transport } from './api/transport';
 import { buildServices, forgetPhone } from './core/buildServices';
 import { systemClock as clock } from './core/clock';
 import type { DevBackend } from './dev/DevBackend';
 import { devTools } from './devTools';
+import { simulatedContacts } from './mock/contacts';
 import { MockBackend } from './mock/MockBackend';
 import { MockRecordings } from './mock/MockRecordings';
 import type { World } from './mock/scenarios';
@@ -22,7 +24,7 @@ const mock = new MockBackend(clock, store, world, newId);
 const inApp: Backend = { transport: mock, backend: mock };
 const onComputer: Backend | undefined = devTools?.createLocalBackend(newId);
 
-/** Silent on purpose. */
+/** Silent on purpose. Only a whistle blown by hand can be heard. */
 const siren: SirenAdapter = { start: () => undefined, stop: () => undefined };
 
 const current = () => (world.source === 'computer' && onComputer) || inApp;
@@ -36,6 +38,8 @@ export function createServices() {
     clock,
     store,
     siren,
+    whistle: whistleSound,
+    contacts: simulatedContacts,
     recordings,
     newId,
   });

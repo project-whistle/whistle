@@ -41,7 +41,20 @@ export interface RecordingsAdapter {
   reset(): Promise<void>;
 }
 
-/** The loud whistle. This prototype never plays a sound. */
+/** `call` is for whoever needs help, `answer` for whoever is coming. */
+export type WhistleSound = 'call' | 'answer';
+
+/** The whistle that a person blows by hand. */
+export interface WhistleAdapter {
+  /** 0 rounds means until it is stopped. Gives the volume of the phone, from 0 to 1. */
+  play(sound: WhistleSound, rounds: number): Promise<number>;
+  stop(): Promise<void>;
+}
+
+/** One person the user picked from the address book. */
+export type Contact = { name: string; phone: string };
+
+/** The whistle that starts by itself with a call. This prototype never plays it. */
 export interface SirenAdapter {
   start(rhythm: 'intermittent' | 'continuous'): void;
   stop(): void;

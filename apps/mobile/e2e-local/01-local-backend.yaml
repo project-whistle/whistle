@@ -55,3 +55,10 @@ name: Against the backend on this computer (needs npm run backend)
 - assertVisible: ".*Synthetic 2.*"
 - tapOn: { id: back }
 - runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: send-end } }
+# This backend cannot look up phone numbers yet, and the app has to say so.
+- tapOn: { id: add-friend-anywhere }
+- scrollUntilVisible: { element: { id: add-by-contact }, centerElement: true }
+- tapOn: { id: add-by-contact }
+- tapOn: { id: contact, index: 0 }
+- tapOn: { id: send-to-contact }
+- extendedWaitUntil: { visible: { id: contact-refused }, timeout: 10000 }

@@ -1,0 +1,28 @@
+appId: dev.whistle.prototype
+name: Listen to both whistles, blow one while calling and one while answering (makes a sound)
+---
+- runFlow: steps/fresh.yaml
+- tapOn: { id: tab-settings }
+- scrollUntilVisible: { element: { id: open-sound }, centerElement: true }
+- tapOn: { id: open-sound }
+- tapOn: { id: listen-call }
+- extendedWaitUntil: { visible: "听一次", timeout: 5000 }
+- scrollUntilVisible: { element: { id: listen-answer }, centerElement: true }
+- tapOn: { id: listen-answer }
+- assertNotVisible: ".*放不出哨声.*"
+- tapOn: { id: tab-whistle }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+- tapOn: { id: blow-whistle }
+- extendedWaitUntil: { visible: { id: stop-whistle }, timeout: 3000 }
+- tapOn: { id: stop-whistle }
+- assertVisible: { id: blow-whistle }
+- runFlow: steps/close.yaml
+- runFlow: { file: steps/dev.yaml, env: { BUTTON: send-nearby_now } }
+- extendedWaitUntil: { visible: { id: alert-notice }, timeout: 15000 }
+- tapOn: { id: open-alert }
+- tapOn: { id: might-go }
+- extendedWaitUntil: { visible: { id: blow-whistle }, timeout: 10000 }
+- tapOn: { id: blow-whistle }
+- extendedWaitUntil: { visible: { id: stop-whistle }, timeout: 3000 }
+- extendedWaitUntil: { visible: { id: blow-whistle }, timeout: 10000 }

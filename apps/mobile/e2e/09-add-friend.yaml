@@ -1,0 +1,29 @@
+appId: dev.whistle.prototype
+name: Add friends from any tab, face to face, with a scanned code and from the contacts
+---
+- runFlow: steps/fresh.yaml
+- tapOn: { id: add-friend-anywhere }
+- tapOn: { id: add-face-to-face }
+- extendedWaitUntil: { visible: { id: qr-code }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: accept-friend }, timeout: 20000 }
+- tapOn: { id: accept-friend }
+- extendedWaitUntil: { visible: { id: friend-added }, timeout: 5000 }
+- tapOn: { id: back }
+- scrollUntilVisible: { element: { id: add-by-contact }, centerElement: true }
+- tapOn: { id: add-by-contact }
+- tapOn: { id: contact-search }
+- inputText: "maya"
+- tapOn: { id: contact }
+- tapOn: { id: send-to-contact }
+- extendedWaitUntil: { visible: { id: contact-sent }, timeout: 5000 }
+- tapOn: { id: contact-done }
+# What the phone's own camera does with the QR code of someone else.
+- openLink: whistle-prototype://add?code=TEST-1234
+- tapOn: { text: "Open|打开", optional: true }
+- extendedWaitUntil: { visible: "加这个人为好友？", timeout: 10000 }
+- tapOn: { id: send-request }
+- extendedWaitUntil: { visible: { id: add-friend }, timeout: 5000 }
+- tapOn: { id: back }
+- tapOn: { id: tab-settings }
+- tapOn: { id: open-friends }
+- extendedWaitUntil: { visible: "Maya.*", timeout: 15000 }
