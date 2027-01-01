@@ -1,3 +1,5 @@
+import {Buffer} from "node:buffer";
+
 import {createHmac,timingSafeEqual,randomBytes,scryptSync} from 'node:crypto';
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');

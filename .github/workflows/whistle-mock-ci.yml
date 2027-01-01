@@ -45,3 +45,17 @@ jobs:
         env:
           PG_ID: ${{ job.services.postgres.id }}
         run: bash test/postgres-backup-ci.sh
+  worker-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Local native workerd transport (no deployment)
+        working-directory: server
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false miniflare@5.20261217.1
+          node --test test/worker-runtime.ci.mjs
