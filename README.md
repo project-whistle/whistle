@@ -11,7 +11,7 @@
 
 ### 这是什么
 
-当你在人少的地方感到人身安全受到威胁，或者看到别人正受到威胁时，按下哨声，手机会响起哨声，同时通知附近开着哨声通知的普通人赶来（从半英里起，响应的人不够就逐步扩大，最远 5 英里），到场作证。
+当你在人少的地方感到人身安全受到威胁，或者看到别人正受到威胁时，按下哨声，手机会通知附近开着哨声通知的普通人赶来（从半英里起，响应的人不够就逐步扩大，最远 5 英里），到场作证。你还可以手动打开哨声，让周围的人听见。
 
 哨声不是报警 app，**也不替代 911**。它要的是人：来的人越多，越安全。很多伤害只敢在没人看见的地方发生，哨声的作用就是让旁观者出现。情况紧急时，请同时用手机自带的紧急呼叫报警。
 
@@ -23,8 +23,8 @@
 
 ### 怎么运作
 
-- **吹哨人（受到威胁的当事人，或看到这一幕的旁观者）：**按下按钮，3 秒倒计时后，手机响哨、通知附近的人、录音录像并边录边传到云端，语音播报“x 个人已响应，正在过来途中”。两个级别：“需要帮助”和“快来救我”。关闭要输密码，还可以设一个假解除密码。
-- **响应者：**收到哨声，只需要点“我可能会去”。点了之后才看到精确位置。去不去、什么时候靠近，自己判断。响应者的角色是到场、被看见、必要时录像作证，不需要动手。
+- **吹哨人（受到威胁的当事人，或看到这一幕的旁观者）：**按下按钮，3 秒倒计时后，手机通知附近的人、录音录像并边录边传到云端，语音播报“x 个人已响应，正在过来途中”。两个级别：“需要帮助”和“快来救我”。哨声由吹哨人自己手动打开。关掉哨声或结束求助都要输密码。
+- **响应者：**收到哨声，只需要点“我可能会去”。点了之后才看到精确位置。去不去、什么时候靠近，自己判断。路上也可以手动吹哨，告诉别人“我来帮忙”，关掉不用密码。响应者的角色是到场、被看见、必要时录像作证，不需要动手。
 - **好友：**可以当面扫码、用手机号或发邀请链接加好友。吹哨时可以选：直接通知范围内的好友（好友能看到具体地址）、逐步通知附近的人，或者两种一起用。
 - **危险地段查询：**在社区页按街区格子和时段查过去的哨声次数。次数太少不显示，不按人群分，不给街区打危险等级。
 
@@ -37,7 +37,7 @@
 
 ### 现状
 
-**设计阶段。**还没有代码。设计文档和协议草案已经写好，欢迎提意见。
+**开发早期，还不能用来求助。**上面写的是要做成什么样，不是已经做好的功能。设计文档和协议草案已经写好。iOS 原型和后台的代码还在评审，都没有发布；里面的通知、位置、录音录像和手机号都是模拟的，没有接入真实服务。欢迎提意见。
 
 ### 文档
 
@@ -80,8 +80,8 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 ### How it works
 
-- **Whistler (the person in danger, or a bystander who sees it):** press the button; after a 3-second countdown the phone sounds the whistle, alerts people nearby, records audio and video while uploading to the cloud, and announces "x people have responded and are on the way". Two levels: "Need help" and "Help now". Turning it off requires a passcode, and you can set a decoy passcode that only appears to turn it off.
-- **Responder:** when a whistle comes in, tap "I might go". Only then do you see the exact location. You decide whether and when to approach. A responder's role is to show up, be seen, and record from a safe distance if needed, never to fight.
+- **Whistler (the person in danger, or a bystander who sees it):** press the button; after a 3-second countdown the phone alerts people nearby, records audio and video while uploading to the cloud, and announces "x people have responded and are on the way". Two levels: "Need help" and "Help now". You turn the whistle sound on yourself, by hand. Silencing it or ending the call takes your passcode.
+- **Responder:** when a whistle comes in, tap "I might go". Only then do you see the exact location. You decide whether and when to approach. On the way you can turn on a whistle too, to say that help is coming; stopping it takes no passcode. A responder's role is to show up, be seen, and record from a safe distance if needed, never to fight.
 - **Friends:** add friends face to face with a QR code, by phone number, or with an invite link. When you whistle, you choose: alert your friends within a set distance right away (friends see the exact address), widen gradually to people nearby, or both.
 - **Area lookup:** on the community tab, see how many whistles happened in each block-sized square and time of day. Small counts are hidden, nothing is broken down by group of people, and no area gets a danger rating.
 
@@ -94,7 +94,7 @@ Existing safety tools are good at alerting the police or family, but no establis
 
 ### Status
 
-**Design stage.** No code yet. The design document and protocol draft are ready for feedback.
+**Early development. Do not rely on it for help yet.** The above describes what we are building, not what already works. The design document and protocol draft are written. Code for an iOS prototype and a backend is under review and not released; its notifications, location, recording and phone numbers are simulated and not connected to real services. Feedback is welcome.
 
 ### Documents
 
