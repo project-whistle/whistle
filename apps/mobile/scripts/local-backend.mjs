@@ -138,15 +138,11 @@ async function answerCalls() {
   }
 }
 
-/** A position measured right now, and its number. null when the backend does not tell the time. */
+/** A position measured right now. null when the backend does not tell the time. */
 async function sample(person) {
   const clock = await api(person, 'GET', '/location-clock').catch(() => null);
   if (!clock) return null;
-  const { time_anchor, server_time } = clock;
-  return {
-    seq: Date.parse(server_time),
-    location: { lat: 0.0042, lng: 0.0045, accuracy_m: 15, age_ms: 0, time_anchor },
-  };
+  return { lat: 0.0042, lng: 0.0045, accuracy_m: 15, age_ms: 0, time_anchor: clock.time_anchor };
 }
 const running = async (person) => api(person, 'GET', '/events/active');
 
@@ -154,8 +150,11 @@ async function keepCallersLocated() {
   for (const person of [FRIEND, ...CALLERS]) {
     const event = await running(person);
     if (!event) continue;
-    const newest = await sample(person);
-    if (newest) await api(person, 'PUT', `/events/${event.id}/location`, newest);
+    const location = await sample(person);
+    if (!location) continue;
+    const path = `/events/${event.id}/location`;
+    const { accepted_seq } = await api(person, 'GET', path);
+    await api(person, 'PUT', path, { seq: accepted_seq + 1, location });
   }
 }
 
@@ -193,7 +192,7 @@ const actions = {
       friend_radius_mi: settings.friend_radius_mi,
       silent: settings.silent,
       device_created_at: new Date().toISOString(),
-      location: (await sample(caller))?.location ?? null,
+      location: await sample(caller),
     });
     return { id };
   },

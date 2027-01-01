@@ -2,7 +2,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { createHttpTransport } from '../../src/api/httpTransport';
-import type { HttpRequest, Transport } from '../../src/api/transport';
+import { TransportError, type HttpRequest, type HttpResponse, type Transport } from '../../src/api/transport';
 import { createWhistleApi } from '../../src/api/WhistleApi';
 import { buildServices } from '../../src/core/buildServices';
 import { systemClock } from '../../src/core/clock';
@@ -67,14 +67,30 @@ export async function stopBackend() {
 const issue = (person: number) =>
   execFileSync(process.execPath, ['src/token.mjs', String(person)], { cwd }).toString().trim();
 
+/** What goes wrong between the app and the backend. The backend itself always works. */
+export type Fault = 'reply_lost' | 'request_lost' | 'unavailable';
+
 /** One synthetic account, seen through the app's own code. */
 export function person(number: number, token = issue(number)) {
   const requests: HttpRequest[] = [];
-  const http = createHttpTransport({ baseUrl: `http://127.0.0.1:${PORT}/v1`, token: async () => token, fetch });
+  const session = { token };
+  let faults: { on: (request: HttpRequest) => boolean; fault: Fault }[] = [];
+  const http = createHttpTransport({
+    baseUrl: `http://127.0.0.1:${PORT}/v1`,
+    token: async () => session.token,
+    fetch,
+  });
   const transport: Transport = {
-    send(request) {
+    async send(request): Promise<HttpResponse> {
       requests.push(request);
-      return http.send(request);
+      const next = faults.find(({ on }) => on(request));
+      if (!next) return http.send(request);
+      faults = faults.filter((other) => other !== next);
+      if (next.fault === 'unavailable') {
+        return { status: 503, body: { error: { code: 'TEMPORARILY_UNAVAILABLE', retryable: true } } };
+      }
+      if (next.fault === 'reply_lost') await http.send(request);
+      throw new TransportError('timeout');
     },
   };
   const api = createWhistleApi(transport);
@@ -86,6 +102,11 @@ export function person(number: number, token = issue(number)) {
   return {
     api,
     requests,
+    session,
+    /** Each fault happens once, in this order. */
+    breakNext(on: (request: HttpRequest) => boolean, ...kinds: Fault[]) {
+      faults.push(...kinds.map((fault) => ({ on, fault })));
+    },
     at,
     async standAt(place: Point) {
       const id = newId();

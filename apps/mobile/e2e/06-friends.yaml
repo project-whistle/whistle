@@ -23,7 +23,7 @@ name: Friends only without friends, then invite, accept, mute, block, remove
 - runFlow: { file: steps/tap.yaml, env: { ID: notify_on_my_whistle } }
 - runFlow: { file: steps/tap.yaml, env: { ID: block } }
 - tapOn: { id: block-confirm }
-- scrollUntilVisible: { element: { id: friend-blocked }, direction: UP, visibilityPercentage: 30, timeout: 30000 }
+- runFlow: { file: steps/up.yaml, env: { ID: friend-blocked } }
 - runFlow: { file: steps/tap.yaml, env: { ID: unblock } }
 - extendedWaitUntil: { visible: { id: remove-friend }, timeout: 5000 }
 - runFlow: { file: steps/tap.yaml, env: { ID: remove-friend } }

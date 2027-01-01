@@ -1,5 +1,6 @@
 import { phone, PIN } from '../../test/fakes';
-import { LocationSampler, type Sample } from './LocationSampler';
+import { TransportError } from '../api/transport';
+import type { LocationSample } from '../domain/types';
 
 const phase = (device: Awaited<ReturnType<typeof phone>>) => device.help.getState().phase;
 
@@ -315,7 +316,9 @@ describe('asking for help', () => {
     await device.callForHelp();
     device.services.setForeground(false);
     await device.clock.advance(4_000);
-    const reads = () => device.requests.filter((r) => r.method === 'GET' && r.path.startsWith('/events')).length;
+    // Positions go on, and so do the questions for their number.
+    const reads = () =>
+      device.requests.filter((r) => r.method === 'GET' && /^\/events\/[^/]+$/.test(r.path)).length;
     const before = reads();
     await device.clock.advance(60_000);
     expect(reads()).toBe(before);
@@ -415,7 +418,7 @@ describe('closing', () => {
   it('sends the position while calling, and stops once closed', async () => {
     const device = await phone();
     await device.callForHelp();
-    const sent = () => device.requests.filter((r) => r.path.endsWith('/location')).length;
+    const sent = () => device.requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/location')).length;
     await device.clock.advance(46_000);
     expect(sent()).toBe(3);
     await device.enterPin(PIN);
@@ -425,22 +428,95 @@ describe('closing', () => {
 });
 
 describe('sending the position', () => {
-  const sent = (device: Awaited<ReturnType<typeof phone>>) =>
-    device.requests.filter((r) => r.path.endsWith('/location')).map((r) => (r.body as { seq: number }).seq);
+  type Device = Awaited<ReturnType<typeof phone>>;
+  const updates = (device: Device) => device.requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/location'));
+  const sent = (device: Device) => updates(device).map((r) => (r.body as { seq: number }).seq);
+  /** What another phone of the same person does. */
+  const fromElsewhere = async (device: Device, seq: number) => {
+    const { api } = device.services;
+    const { id } = (device.help.getState() as { event: { id: string } }).event;
+    const { time_anchor } = await device.settle(api.getLocationClock());
+    const sample: LocationSample = { lat: 0, lng: 0, accuracy_m: 5, age_ms: 0, time_anchor };
+    await device.settle(api.updateLocation(id, seq, sample, `elsewhere-${seq}`));
+  };
 
-  it('keeps counting up after a restart, a lost storage and a clock set back', async () => {
+  it('goes on with the number of the backend, also after a restart and with a wrong clock', async () => {
     const device = await phone();
     device.clock.wrongBy = 4_000;
     await device.callForHelp();
-    await device.clock.advance(16_000);
-    device.clock.wrongBy = -50_000;
-    device.store.values.delete('location-seq');
+    await device.clock.advance(32_000);
+    device.clock.wrongBy = -24 * 3600_000;
     await device.relaunch();
     await device.clock.advance(31_000);
-    const numbers = sent(device);
-    expect(numbers).toHaveLength(3);
-    expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b));
+    expect(sent(device)).toEqual([1, 2, 3, 4]);
     expect(device.help.getState()).toMatchObject({ phase: 'active', locationIssue: null });
+  });
+
+  it('takes its turn again at once when another phone was faster', async () => {
+    const device = await phone();
+    await device.callForHelp();
+    await device.clock.advance(16_000);
+    await fromElsewhere(device, 2);
+    await device.clock.advance(17_000);
+    // 2 is taken by now. So it asks, measures anew and sends 3.
+    expect(sent(device)).toEqual([1, 2, 2, 3]);
+    const [first, second] = updates(device).slice(-2);
+    expect(first!.idempotencyKey).not.toBe(second!.idempotencyKey);
+    const anchors = [first, second].map((r) => (r!.body as { location: LocationSample }).location.time_anchor);
+    expect(anchors[0]).not.toBe(anchors[1]);
+    expect(device.help.getState()).toMatchObject({ locationIssue: null });
+  });
+
+  it.each([
+    ['arrived', true],
+    ['did not arrive', false],
+  ])('repeats an unclear position exactly when it %s, then sends a new one', async (_, arrives) => {
+    const device = await phone();
+    await device.callForHelp();
+    const send = device.backend.send.bind(device.backend);
+    let lost = false;
+    const spy = jest.spyOn(device.backend, 'send').mockImplementation(async (request) => {
+      if (request.method !== 'PUT' || !request.path.endsWith('/location') || lost) return send(request);
+      lost = true;
+      if (arrives) await send(request);
+      throw new TransportError('timeout');
+    });
+    await device.clock.advance(17_000);
+    expect(device.help.getState()).toMatchObject({ locationIssue: 'unconfirmed' });
+    await device.clock.advance(6_000);
+    const [first, again, next] = updates(device);
+    expect(again).toEqual(first);
+    expect(sent(device)).toEqual([1, 1, 2]);
+    expect(next!.idempotencyKey).not.toBe(first!.idempotencyKey);
+    expect(device.help.getState()).toMatchObject({ locationIssue: null });
+    spy.mockRestore();
+  });
+
+  it('measures anew when an unclear position is too old by the time it can be repeated', async () => {
+    const device = await phone();
+    await device.callForHelp();
+    const send = device.backend.send.bind(device.backend);
+    const spy = jest.spyOn(device.backend, 'send').mockImplementation(async (request) => {
+      if (request.method === 'PUT') throw new TransportError('timeout');
+      return send(request);
+    });
+    await device.clock.advance(90_000);
+    expect(new Set(updates(device).map((r) => r.idempotencyKey)).size).toBe(1);
+    spy.mockRestore();
+    await device.clock.advance(6_000);
+    expect(sent(device).at(-1)).toBe(1);
+    expect(updates(device).at(-1)!.idempotencyKey).not.toBe(updates(device)[0]!.idempotencyKey);
+    expect(device.help.getState()).toMatchObject({ locationIssue: null, event: { location_status: 'fresh' } });
+  });
+
+  it('sends nothing more when the call ends while it is measuring', async () => {
+    const device = await phone({ scenario: 'no_location' });
+    await device.callForHelp();
+    device.world.scenario = 'responders';
+    await device.enterPin(PIN);
+    const before = sent(device).length;
+    await device.clock.advance(60_000);
+    expect(sent(device)).toHaveLength(before);
   });
 
   it('says when the newest position is not confirmed, until one is', async () => {
@@ -468,32 +544,6 @@ describe('sending the position', () => {
       event: { location_status: 'unavailable', notification_state: 'unconfirmed' },
     });
     stuck.mockRestore();
-  });
-
-  it('numbers two phones of one person so that neither is shut out', async () => {
-    const device = await phone();
-    await device.callForHelp();
-    await device.clock.advance(16_000);
-    const first = sent(device).at(-1)!;
-    // Another phone of this person, with its own storage and a clock that is a day behind.
-    const other = new LocationSampler({
-      api: device.services.api,
-      clock: { ...device.clock, now: () => 0 },
-      location: { current: async () => ({ lat: 0, lng: 0, accuracy_m: 5, takenAt: device.clock.elapsed() }) },
-    });
-    const sample = (await device.settle(other.sample())) as Sample;
-    expect(sample.seq).toBeGreaterThan(first);
-    await device.settle(
-      device.services.api.updateLocation(
-        (device.help.getState() as { event: { id: string } }).event.id,
-        sample.seq,
-        sample.location,
-        'other-phone',
-      ),
-    );
-    await device.clock.advance(20_000);
-    expect(sent(device).at(-1)!).toBeGreaterThan(sample.seq);
-    expect(device.help.getState()).toMatchObject({ locationIssue: null });
   });
 
   it('does not wait when the call went out without one', async () => {

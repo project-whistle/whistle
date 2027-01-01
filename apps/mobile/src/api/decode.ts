@@ -6,6 +6,7 @@ import {
   type FriendRequest,
   type Invite,
   type LocationClock,
+  type LocationState,
   type Nearby,
   type OwnEvent,
   type Point,
@@ -129,8 +130,15 @@ export function asLocationClock(value: unknown): LocationClock {
   const from = record(value);
   return {
     time_anchor: text(from, 'time_anchor'),
-    server_ms: Date.parse(time(from, 'server_time')),
     expires_in_ms: count(from, 'expires_in_ms'),
+  };
+}
+
+export function asLocationState(value: unknown): LocationState {
+  const from = record(value);
+  return {
+    accepted_seq: count(from, 'accepted_seq'),
+    location_status: oneOf(from, 'location_status', ['fresh', 'stale', 'unavailable']),
   };
 }
 

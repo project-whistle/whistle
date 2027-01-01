@@ -27,6 +27,8 @@ type StoredEvent = {
   /** When the newest position was measured, at the earliest. */
   capturedAt: number | null;
   seq: number;
+  /** The newest request that changed the position. Repeating it changes nothing. */
+  lastUpdate?: string;
   /** Friends who were notified. */
   friends: number;
 };
@@ -173,16 +175,17 @@ export class MockBackend implements Transport, DevBackend {
     }
     if (method === 'PUT' && path.startsWith('/me/devices/')) return ok({ alerts_enabled: true });
     if (path.startsWith('/friends')) return this.friendsApi(method, path, request.body);
-    if (path.startsWith('/events/')) return this.eventApi(method, path, request.body);
+    if (path.startsWith('/events/')) return this.eventApi(method, path, request.body, idempotencyKey);
     return fail(404, 'NOT_FOUND');
   }
 
-  private async eventApi(method: string, path: string, body: unknown): Promise<HttpResponse> {
+  private async eventApi(method: string, path: string, body: unknown, key?: string): Promise<HttpResponse> {
     const [, , id, action] = path.split('/');
     const { event } = this.data;
     if (event && id === event.id) {
       if (method === 'GET' && !action) return ok(this.view(event));
-      if (method === 'PUT' && action === 'location') return this.updateLocation(event, body as LocationUpdate);
+      if (method === 'PUT' && action === 'location') return this.updateLocation(event, body as LocationUpdate, key!);
+      if (method === 'GET' && action === 'location') return ok(this.locationState(event));
       if (method === 'POST' && action === 'disarm') return this.disarm((body as { pin: string }).pin);
       return fail(404, 'NOT_FOUND');
     }
@@ -272,16 +275,23 @@ export class MockBackend implements Transport, DevBackend {
     return age <= FRESH_MS ? now - age : null;
   }
 
-  private async updateLocation(event: StoredEvent, { seq, location }: LocationUpdate): Promise<HttpResponse> {
+  private locationState(event: StoredEvent) {
+    return { accepted_seq: event.seq, location_status: this.locationStatus(event) };
+  }
+
+  private async updateLocation(event: StoredEvent, update: LocationUpdate, key: string): Promise<HttpResponse> {
+    if (event.lastUpdate === key) return ok(this.locationState(event));
+    const { seq, location } = update;
     if (!wellFormed(location) || !Number.isSafeInteger(seq) || seq < 1) return fail(400, 'INVALID_INPUT');
     const capturedAt = this.capturedAt(location);
-    const newer = capturedAt !== null && seq > event.seq && capturedAt >= (event.capturedAt ?? 0);
+    const newer = capturedAt !== null && seq === event.seq + 1 && capturedAt >= (event.capturedAt ?? 0);
     if (!newer) return fail(409, 'STALE_LOCATION');
     event.seq = seq;
+    event.lastUpdate = key;
     event.capturedAt = capturedAt;
     event.locatedAt ??= this.clock.now();
     await this.save();
-    return ok({ accepted_seq: seq });
+    return ok(this.locationState(event));
   }
 
   private async setPin(change: PinChange): Promise<HttpResponse> {

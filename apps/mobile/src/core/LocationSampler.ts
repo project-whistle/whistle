@@ -1,5 +1,5 @@
 import type { LocationAdapter } from '../adapters/types';
-import type { WhistleApi } from '../api/WhistleApi';
+import { ApiError, type WhistleApi } from '../api/WhistleApi';
 import type { LocationClock, LocationSample } from '../domain/types';
 import { wait, type Clock } from './clock';
 import { FRESH_MS, freshFix } from './fix';
@@ -11,10 +11,9 @@ export const sampling = {
   reuseMs: 5_000,
 };
 
-type Anchor = LocationClock & { askedAt: number; receivedAt: number };
+type Anchor = { id: string; askedAt: number; receivedAt: number; goodUntil: number };
 type Deps = { api: WhistleApi; clock: Clock; location: LocationAdapter };
 
-export type Sample = { seq: number; location: LocationSample };
 /** `unconfirmed`: the backend did not tell the time. `missing`: the phone gives no usable position. */
 export type NoSample = 'unconfirmed' | 'missing';
 
@@ -26,42 +25,36 @@ export type NoSample = 'unconfirmed' | 'missing';
 export class LocationSampler {
   private anchor: Anchor | null = null;
   private asking: Promise<Anchor> | null = null;
-  private lastSeq = 0;
+  /** The backend wants no more questions until then. */
+  private blockedUntil = -Infinity;
 
   constructor(private readonly deps: Deps) {}
 
-  async sample(): Promise<Sample | NoSample> {
-    let result: Sample | NoSample = 'unconfirmed';
+  /** `renew` also gets a new anchor, for example after a position was refused. */
+  async sample(renew = false): Promise<LocationSample | NoSample> {
+    let result: LocationSample | NoSample = 'unconfirmed';
     const take = async () => {
-      const anchor = await this.freshAnchor();
+      const anchor = await this.freshAnchor(renew);
       result = 'missing';
       const fix = await freshFix(this.deps, anchor.receivedAt);
       const now = this.deps.clock.elapsed();
-      if (!fix || now - anchor.askedAt >= Math.min(anchor.expires_in_ms, FRESH_MS)) return;
+      if (!fix || now >= anchor.goodUntil) return;
       const { lat, lng, accuracy_m, takenAt } = fix;
-      const age_ms = Math.ceil(now - takenAt);
-      result = {
-        seq: this.nextSeq(anchor),
-        location: { lat, lng, accuracy_m, age_ms, time_anchor: anchor.time_anchor },
-      };
+      result = { lat, lng, accuracy_m, age_ms: Math.ceil(now - takenAt), time_anchor: anchor.id };
     };
     await Promise.race([take().catch(() => undefined), wait(this.deps.clock, sampling.waitMs)]);
     return result;
   }
 
-  /**
-   * Counts in milliseconds of the backend's time. So it keeps growing after a restart, on a new
-   * phone and with two phones at once, without anything having to be saved.
-   */
-  private nextSeq({ server_ms, receivedAt }: Anchor): number {
-    const now = server_ms + Math.floor(this.deps.clock.elapsed() - receivedAt);
-    this.lastSeq = Math.max(this.lastSeq + 1, now);
-    return this.lastSeq;
-  }
-
-  private freshAnchor(): Promise<Anchor> {
-    const { clock } = this.deps;
-    if (this.anchor && clock.elapsed() - this.anchor.askedAt < sampling.reuseMs) return Promise.resolve(this.anchor);
+  private freshAnchor(renew: boolean): Promise<Anchor> {
+    const now = this.deps.clock.elapsed();
+    const blocked = now < this.blockedUntil;
+    const { anchor } = this;
+    // While blocked, an older one still proves something: the position is at most that old.
+    if (anchor && (blocked ? now < anchor.goodUntil : !renew && now - anchor.askedAt < sampling.reuseMs)) {
+      return Promise.resolve(anchor);
+    }
+    if (blocked) return Promise.reject(new Error('blocked'));
     this.asking ??= this.ask().finally(() => (this.asking = null));
     return this.asking;
   }
@@ -69,8 +62,17 @@ export class LocationSampler {
   private async ask(): Promise<Anchor> {
     const { api, clock } = this.deps;
     const askedAt = clock.elapsed();
-    const answer = await api.getLocationClock();
-    this.anchor = { ...answer, askedAt, receivedAt: clock.elapsed() };
+    let answer: LocationClock;
+    try {
+      answer = await api.getLocationClock();
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAfterS) {
+        this.blockedUntil = clock.elapsed() + error.retryAfterS * 1000;
+      }
+      throw error;
+    }
+    const goodUntil = askedAt + Math.min(answer.expires_in_ms, FRESH_MS);
+    this.anchor = { id: answer.time_anchor, askedAt, receivedAt: clock.elapsed(), goodUntil };
     return this.anchor;
   }
 }

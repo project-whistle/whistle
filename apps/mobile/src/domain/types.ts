@@ -20,7 +20,10 @@ export type LocationSample = {
 };
 
 /** What the backend says about the time. An anchor is good for about a minute. */
-export type LocationClock = { time_anchor: string; server_ms: number; expires_in_ms: number };
+export type LocationClock = { time_anchor: string; expires_in_ms: number };
+
+/** What the backend has of the positions of a call. Contains no position. */
+export type LocationState = { accepted_seq: number; location_status: OwnEvent['location_status'] };
 
 export type Approach = { from: Direction; distance_mi: number; count: number };
 

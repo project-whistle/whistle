@@ -71,19 +71,21 @@ it('creates the call with an unknown anchor, and takes a good position later', a
   const event = await create({ ...(await sample()), time_anchor: 'of-somebody-else' });
   expect(event).toMatchObject({ location_status: 'unavailable', notification_state: 'unconfirmed', radius_mi: null });
   await expect(put(event.id, 1, { ...(await sample()), time_anchor: 'forged' })).rejects.toMatchObject(stale);
-  await put(event.id, 2, await sample());
+  await put(event.id, 1, await sample());
   expect(await settle(api.getEvent(event.id))).toMatchObject({ location_status: 'fresh', radius_mi: 0.5 });
 });
 
 it('keeps the newest position when older ones arrive late or twice', async () => {
-  const { create, put, sample } = await start();
+  const { create, put, sample, api, settle } = await start();
   const event = await create(null);
   const early = await sample();
   const late = await sample();
-  await put(event.id, 5, late);
-  await expect(put(event.id, 5, late)).rejects.toMatchObject(stale);
-  await expect(put(event.id, 4, late)).rejects.toMatchObject(stale);
-  await expect(put(event.id, 6, early)).rejects.toMatchObject(stale);
+  await expect(put(event.id, 2, late)).rejects.toMatchObject(stale);
+  expect(await put(event.id, 1, late)).toEqual({ accepted_seq: 1, location_status: 'fresh' });
+  await expect(put(event.id, 1, late)).rejects.toMatchObject(stale);
+  await expect(put(event.id, 3, late)).rejects.toMatchObject(stale);
+  await expect(put(event.id, 2, early)).rejects.toMatchObject(stale);
+  expect(await settle(api.getLocationState(event.id))).toEqual({ accepted_seq: 1, location_status: 'fresh' });
 });
 
 it('does not make a position newer by sending the call again', async () => {

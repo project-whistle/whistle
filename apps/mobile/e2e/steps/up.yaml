@@ -1,0 +1,10 @@
+appId: dev.whistle.prototype
+---
+# Scrolls back up to something. Starts in the middle, so that it never touches the strip at the top.
+- repeat:
+    times: 20
+    while: { notVisible: { id: "${ID}" } }
+    commands:
+      - swipe: { start: "50%, 45%", end: "50%, 75%", duration: 500 }
+- waitForAnimationToEnd
+- assertVisible: { id: "${ID}" }

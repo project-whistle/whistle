@@ -8,6 +8,7 @@ import type {
   Invite,
   LocationClock,
   LocationSample,
+  LocationState,
   Nearby,
   OwnEvent,
   PinChange,
@@ -21,6 +22,7 @@ import {
   asFriendRequest,
   asInvite,
   asLocationClock,
+  asLocationState,
   asNearby,
   asOwnEvent,
   asPage,
@@ -58,7 +60,9 @@ export interface WhistleApi {
   createEvent(input: CreateEvent, key: string): Promise<OwnEvent>;
   /** Contains no position. It is fetched before one is measured. */
   getLocationClock(): Promise<LocationClock>;
-  updateLocation(id: string, seq: number, location: LocationSample, key: string): Promise<void>;
+  getLocationState(id: string): Promise<LocationState>;
+  /** `seq` has to be the accepted one plus 1. */
+  updateLocation(id: string, seq: number, location: LocationSample, key: string): Promise<LocationState>;
   disarm(id: string, pin: string, key: string): Promise<void>;
 
   getAlerts(): Promise<Alert[]>;
@@ -77,7 +81,7 @@ export interface WhistleApi {
   createInvite(key: string): Promise<Invite>;
   requestFriend(code: string, key: string): Promise<void>;
   /**
-   * Proposed, not in contract 0.1. The answer must be the same whether or not the number has an
+   * Proposed, not in contract 0.2. The answer must be the same whether or not the number has an
    * account, so that nobody can find out who uses the app.
    */
   requestFriendByPhone(phone: string, key: string): Promise<void>;
@@ -166,13 +170,18 @@ export function createWhistleApi(transport: Transport): WhistleApi {
       const data = await call({ method: 'GET', path: '/location-clock' });
       return decode(() => asLocationClock(data));
     },
+    async getLocationState(id) {
+      const data = await call({ method: 'GET', path: `/events/${id}/location` });
+      return decode(() => asLocationState(data));
+    },
     async updateLocation(id, seq, location, idempotencyKey) {
-      await call({
+      const data = await call({
         method: 'PUT',
         path: `/events/${id}/location`,
         body: { seq, location },
         idempotencyKey,
       });
+      return decode(() => asLocationState(data));
     },
     async disarm(id, pin, idempotencyKey) {
       const data = await call({

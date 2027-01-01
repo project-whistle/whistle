@@ -1,6 +1,6 @@
 import type { SirenAdapter } from '../adapters/types';
 import { ApiError, type WhistleApi } from '../api/WhistleApi';
-import type { CreateEvent, Level, OwnEvent } from '../domain/types';
+import type { CreateEvent, Level, LocationSample, OwnEvent } from '../domain/types';
 import { wait, type Clock } from './clock';
 import { confirmed } from './confirmed';
 import {
@@ -9,11 +9,11 @@ import {
   type FailReason,
   type HelpAction,
   type HelpState,
-  type LocationIssue,
   type PinError,
   type Problem,
 } from './helpState';
-import type { LocationSampler, NoSample, Sample } from './LocationSampler';
+import type { LocationSampler, NoSample } from './LocationSampler';
+import { LocationSender } from './LocationSender';
 import type { PinCheck } from './PinCheck';
 import type { SettingsKeeper } from './SettingsKeeper';
 
@@ -58,6 +58,7 @@ export class HelpController {
   /** The call that may or may not have arrived. In memory only, because it can contain a position. */
   private unclear: Call | null = null;
   private looking = 0;
+  private sender: LocationSender | null = null;
   private foreground = true;
   private disposed = false;
 
@@ -187,7 +188,7 @@ export class HelpController {
     }
   }
 
-  private newCall(level: Level, sample: Sample | NoSample | null): Call {
+  private newCall(level: Level, sample: LocationSample | NoSample | null): Call {
     const { mode, friend_radius_mi, silent } = this.notifySettings();
     const body: CreateEvent = {
       level,
@@ -195,7 +196,7 @@ export class HelpController {
       friend_radius_mi,
       silent,
       device_created_at: new Date(this.deps.clock.now()).toISOString(),
-      location: typeof sample === 'object' ? (sample?.location ?? null) : null,
+      location: typeof sample === 'object' ? sample : null,
     };
     return { key: this.deps.newId(), body, unclear: false };
   }
@@ -267,29 +268,19 @@ export class HelpController {
 
   private sendLocations(eventId: string, delay: number): void {
     const running = () => !this.disposed && this.state.phase === 'active' && this.state.event.id === eventId;
+    if (this.sender?.eventId !== eventId) this.sender = new LocationSender(this.deps, eventId);
+    const { sender } = this;
     this.stopLocation?.();
     this.stopLocation = this.deps.clock.after(delay, async () => {
-      if (!running()) return;
-      const issue = await this.sendLocation(eventId, running);
-      if (!running()) return;
+      const issue = running() ? await sender.send(running) : null;
+      if (!running()) {
+        // It may still hold a position that was never confirmed.
+        if (this.sender === sender) this.sender = null;
+        return;
+      }
       this.dispatch({ type: 'location_sent', issue });
       this.sendLocations(eventId, issue ? timing.noLocationMs : timing.locationMs);
     });
-  }
-
-  /** Every try measures anew. Sending an old position again would not make it newer. */
-  private async sendLocation(eventId: string, running: () => boolean): Promise<LocationIssue | null> {
-    const { api, sampler, newId } = this.deps;
-    const sample = await sampler.sample();
-    if (typeof sample === 'string') return sample;
-    if (!running()) return null;
-    try {
-      await api.updateLocation(eventId, sample.seq, sample.location, newId());
-      return null;
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      return error.outcomeUnknown ? 'unconfirmed' : 'refused';
-    }
   }
 
   // Closing

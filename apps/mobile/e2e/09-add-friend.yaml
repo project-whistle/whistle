@@ -6,7 +6,7 @@ name: Add friends from any tab, face to face, by phone number, from the contacts
 - runFlow: { file: steps/tap.yaml, env: { ID: add-face-to-face } }
 - scrollUntilVisible: { element: { id: qr-code }, timeout: 30000 }
 - runFlow: { file: steps/tap.yaml, env: { ID: accept-friend } }
-- scrollUntilVisible: { element: { id: friend-added }, direction: UP, visibilityPercentage: 30, timeout: 30000 }
+- runFlow: { file: steps/up.yaml, env: { ID: friend-added } }
 - tapOn: { id: back }
 - runFlow: { file: steps/tap.yaml, env: { ID: add-by-contact } }
 - tapOn: { id: contact-search }
@@ -37,7 +37,7 @@ name: Add friends from any tab, face to face, by phone number, from the contacts
 - extendedWaitUntil: { visible: "加这个人为好友？", timeout: 10000 }
 - runFlow: { file: steps/tap.yaml, env: { ID: send-request } }
 # Back on the page where it was left, maybe scrolled down.
-- scrollUntilVisible: { element: { id: add-friend }, direction: UP, timeout: 60000 }
+- runFlow: { file: steps/up.yaml, env: { ID: add-friend } }
 - tapOn: { id: back }
 - tapOn: { id: tab-settings }
 - runFlow: { file: steps/tap.yaml, env: { ID: open-friends } }

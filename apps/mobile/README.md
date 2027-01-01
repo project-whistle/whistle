@@ -63,6 +63,9 @@ time anchor from the backend, then measures, and sends the age of the position b
 set. A position of unknown age is not sent. The call for help never waits more than two seconds for any of
 this: it goes out without a position, and the position follows.
 
+The backend numbers the positions. The app asks for the last number that was accepted and sends the next
+one, so a restart or a second phone does no harm. What may not have arrived is repeated exactly as it was.
+
 ## The whistle
 
 People turn it on and off by hand, and it repeats in between. It is always the same blown note that
@@ -110,7 +113,7 @@ missing, and the picker lists the new language by itself.
 |---|---|
 | `src/ui` | Screens. They only draw state and pass on taps. |
 | `src/core` | Calling for help, answering others, friends and settings, in plain TypeScript with an injected clock. |
-| `src/api` | The app API (contract 0.2, candidate), the HTTP connection and strict checks on every reply. |
+| `src/api` | The app API (contract 0.2), the HTTP connection and strict checks on every reply. |
 | `src/mock` | A stand-in backend that runs inside the app. |
 | `src/adapters` | Interfaces for what the phone provides. Only secure storage, the PIN hash and the hand-blown whistle are real. |
 | `modules/slow-hash` | Derives the check value for the PIN with the system's own library. iOS only so far. |

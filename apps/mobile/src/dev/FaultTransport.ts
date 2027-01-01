@@ -27,7 +27,7 @@ export class FaultTransport implements Transport {
       case 'location_refused':
         // What the backend does with positions that it takes for old.
         if (creating) return this.inner.send({ ...request, body: { ...(request.body as object), location: null } });
-        if (request.path.endsWith('/location')) return this.refuse(409, 'STALE_LOCATION');
+        if (request.method === 'PUT' && request.path.endsWith('/location')) return this.refuse(409, 'STALE_LOCATION');
         break;
       case 'event_gone':
         // Running calls cannot be found. That is no proof that they ended.

@@ -1,0 +1,32 @@
+appId: dev.whistle.prototype
+name: Wrong clock, lost replies and a late position, against the backend on this computer
+---
+- launchApp: { clearState: true, clearKeychain: true }
+- tapOn: { id: language }
+- tapOn: { id: locale-zh }
+- runFlow: { file: ../e2e/steps/dev.yaml, env: { BUTTON: source-computer } }
+- extendedWaitUntil: { visible: ".*本机后台.*", timeout: 20000 }
+- tapOn: { id: welcome-start }
+- tapOn: { id: sign-in }
+- extendedWaitUntil: { visible: { id: keep-pin }, timeout: 10000 }
+- tapOn: { id: keep-pin }
+# A phone that is a day ahead reaches people all the same.
+- runFlow: { file: ../e2e/steps/scenario.yaml, env: { NAME: wrong_clock } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: ".*人响应", timeout: 40000 }
+- assertNotVisible: { id: no-location }
+- runFlow: steps/close.yaml
+# The call arrives, its answers get lost. It is still one call.
+- runFlow: { file: ../e2e/steps/scenario.yaml, env: { NAME: reply_lost } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: active }, timeout: 20000 }
+- runFlow: steps/close.yaml
+# First without a position. Nobody is told, and the app says so. Then the position follows.
+- runFlow: { file: ../e2e/steps/scenario.yaml, env: { NAME: no_location } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: no-location }, timeout: 15000 }
+- assertVisible: ".*附近通知尚未确认，正在尝试获取位置.*"
+- runFlow: { file: ../e2e/steps/scenario.yaml, env: { NAME: responders } }
+- extendedWaitUntil: { visible: ".*人响应", timeout: 40000 }
+- assertNotVisible: { id: no-location }
+- runFlow: steps/close.yaml
