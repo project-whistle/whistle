@@ -1,5 +1,5 @@
 appId: dev.whistle.prototype
-name: No location, lost replies, refused, offline
+name: No location, lost replies, wrong clock, refused, offline
 ---
 - runFlow: steps/fresh.yaml
 - runFlow: { file: steps/scenario.yaml, env: { NAME: no_location } }
@@ -11,10 +11,14 @@ name: No location, lost replies, refused, offline
 - extendedWaitUntil: { visible: 还不知道有没有发出去, timeout: 10000 }
 - extendedWaitUntil: { visible: { id: active }, timeout: 20000 }
 - runFlow: steps/close.yaml
+- runFlow: { file: steps/scenario.yaml, env: { NAME: wrong_clock } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: location-refused }, timeout: 10000 }
+- runFlow: steps/close.yaml
 - runFlow: { file: steps/scenario.yaml, env: { NAME: rejected } }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: 没有发出去, timeout: 10000 }
-- tapOn: { id: dismiss-failure }
+- runFlow: { file: steps/tap.yaml, env: { ID: dismiss-failure } }
 - runFlow: { file: steps/scenario.yaml, env: { NAME: responders } }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: { id: active }, timeout: 10000 }

@@ -4,6 +4,7 @@ import type { Clock } from '../src/core/clock';
 import { buildServices } from '../src/core/buildServices';
 import { FaultTransport } from '../src/dev/FaultTransport';
 import { MockBackend } from '../src/mock/MockBackend';
+import { simulatedContacts } from '../src/mock/contacts';
 import { MockRecordings } from '../src/mock/MockRecordings';
 import { SimulatedPhone } from '../src/mock/SimulatedPhone';
 import type { World } from '../src/mock/scenarios';
@@ -15,9 +16,12 @@ const flush = async () => {
 /** Time only moves when a test says so. */
 export class FakeClock implements Clock {
   private time = Date.parse('2026-01-01T00:00:00Z');
+  /** How far the phone's time of day is off. Everybody else has the right time. */
+  wrongBy = 0;
   private timers: { due: number; run: () => void }[] = [];
 
-  now = () => this.time;
+  now = () => this.time + this.wrongBy;
+  elapsed = () => this.time;
 
   after = (ms: number, run: () => void) => {
     const timer = { due: this.time + ms, run };
@@ -64,7 +68,8 @@ export async function phone(start: Partial<World> = {}) {
   const store = new MemoryStore();
   let ids = 0;
   const newId = () => `id-${++ids}`;
-  const backend = new MockBackend(clock, store, world, newId);
+  const serverClock: Clock = { now: clock.elapsed, elapsed: clock.elapsed, after: clock.after };
+  const backend = new MockBackend(serverClock, store, world, newId);
   const requests: HttpRequest[] = [];
   const faults = new FaultTransport(backend, clock, world);
   const transport: Transport = {
@@ -74,10 +79,34 @@ export async function phone(start: Partial<World> = {}) {
     },
   };
   const siren = { start: jest.fn(), stop: jest.fn() };
+  let stoppedOutside = () => {};
+  const whistle = {
+    play: jest.fn(async () => ({ volume: 1, headphones: false })),
+    stop: jest.fn(async () => undefined),
+    onStopped: (listener: () => void) => {
+      stoppedOutside = listener;
+      return () => undefined;
+    },
+    /** Someone used the lock screen, or a phone call came in. */
+    stopOutside: () => stoppedOutside(),
+  };
+  const share = jest.fn(async (_message: string) => true);
   const recordings = new MockRecordings(clock, store);
   const launch = () => {
     const phone = new SimulatedPhone(clock, () => world.scenario !== 'no_location');
-    const services = buildServices({ transport, clock, store, phone, siren, recordings, newId });
+    const services = buildServices({
+      transport,
+      clock,
+      store,
+      phone,
+      siren,
+      whistle,
+      contacts: simulatedContacts,
+      share,
+      recordings,
+      digest: async (text) => `digest of ${text}`,
+      newId,
+    });
     services.start();
     return services;
   };
@@ -90,6 +119,8 @@ export async function phone(start: Partial<World> = {}) {
     backend,
     requests,
     siren,
+    whistle,
+    share,
     services: first,
     help: first.help,
     async relaunch() {

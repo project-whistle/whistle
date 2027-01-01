@@ -143,28 +143,38 @@ export function TextField({
   value,
   onChange,
   onSubmit,
+  hint,
   autoFocus,
+  keyboard,
   testID,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  /** Shown while the field is empty. */
+  hint?: string;
   autoFocus?: boolean;
+  keyboard?: 'phone-pad';
   testID: string;
 }) {
   return (
     <TextInput
+      keyboardType={keyboard}
       accessibilityLabel={label}
+      placeholder={hint}
+      placeholderTextColor={color.dim}
       value={value}
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
+      maxFontSizeMultiplier={2}
       autoFocus={autoFocus}
       autoCorrect={false}
       autoComplete="off"
       autoCapitalize="none"
       keyboardAppearance="dark"
-      returnKeyType="done"
+      // iOS would add an English "Done" above a phone pad. The page has its own button.
+      returnKeyType={keyboard ? undefined : 'done'}
       selectionColor={levelLook.need_help.body}
       testID={testID}
       style={styles.field}

@@ -72,6 +72,11 @@ export interface WhistleApi {
   getFriendRequests(): Promise<FriendRequest[]>;
   createInvite(key: string): Promise<Invite>;
   requestFriend(code: string, key: string): Promise<void>;
+  /**
+   * Proposed, not in contract 0.1. The answer must be the same whether or not the number has an
+   * account, so that nobody can find out who uses the app.
+   */
+  requestFriendByPhone(phone: string, key: string): Promise<void>;
   decideRequest(id: string, decision: 'accept' | 'decline', key: string): Promise<void>;
   changeFriend(id: string, change: FriendChange, key: string): Promise<void>;
   deleteFriend(id: string, key: string): Promise<void>;
@@ -210,6 +215,9 @@ export function createWhistleApi(transport: Transport): WhistleApi {
     },
     async requestFriend(code, idempotencyKey) {
       await call({ method: 'POST', path: '/friends/requests', body: { invite_code: code }, idempotencyKey });
+    },
+    async requestFriendByPhone(phone, idempotencyKey) {
+      await call({ method: 'POST', path: '/friends/requests', body: { phone }, idempotencyKey });
     },
     async decideRequest(id, decision, idempotencyKey) {
       const path = `/friends/requests/${id}/decision`;

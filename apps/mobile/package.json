@@ -12,7 +12,8 @@
     "test": "jest",
     "e2e": "maestro test e2e",
     "test:contract": "jest --config jest.contract.config.js",
-    "backend": "node scripts/local-backend.mjs"
+    "backend": "node scripts/local-backend.mjs",
+    "whistle": "node scripts/make-whistle.mjs"
   },
   "dependencies": {
     "@react-navigation/bottom-tabs": "^7.24.0",
@@ -27,7 +28,8 @@
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "toqr": "^0.1.1"
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.2.0",

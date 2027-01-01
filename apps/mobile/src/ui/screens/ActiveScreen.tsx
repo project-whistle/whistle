@@ -5,19 +5,28 @@ import { Button, Panel, Row, Txt, useAnnounce, useLandscape } from '../parts';
 import { Message } from '../form';
 import { PinPad } from '../PinPad';
 import { Radar } from '../Radar';
+import { WhistleBar } from '../WhistleButton';
 import { color, space } from '../theme';
 
 type Active = Extract<HelpState, { phase: 'active' }>;
 
-export function ActiveScreen({ state, onClose }: { state: Active; onClose: () => void }) {
+export function ActiveScreen({
+  state,
+  onClose,
+  onSilence,
+}: {
+  state: Active;
+  onClose: () => void;
+  onSilence: () => void;
+}) {
   const t = useStrings();
   const landscape = useLandscape();
   const { width, height } = useWindowDimensions();
-  const { event, connected, syncedAt } = state;
+  const { event, connected, syncedAt, locationIssue } = state;
   const { responder_count: count, radius_mi: miles, location_status: location } = event;
   const headline = count > 0 ? t.active.responded(count) : t.active.nobody;
   const notified = event.notification_state === 'accepted';
-  // No range means friends only.
+  // No range means friends only, unless there is no position.
   const nobodyReachable =
     miles === null && location !== 'unavailable' && event.notification_state === 'unconfirmed';
   useAnnounce(headline);
@@ -30,7 +39,7 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
       size={landscape ? Math.min(height - 110, width * 0.42) : Math.min(width - 48, Math.max(height * 0.33, 250), 420)}
     />
   );
-  const close = <Button look="quiet" label={t.active.close} onPress={onClose} testID="close-help" />;
+  const close = <Button fill look="quiet" label={t.active.close} onPress={onClose} testID="close-help" />;
 
   return (
     <View style={[styles.screen, landscape && styles.wide]}>
@@ -41,7 +50,11 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
             {t.active.title(event.level)}
           </Txt>
           {connected ? null : <Message text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
-          {location === 'unavailable' ? <Message text={t.active.locationMissing} testID="no-location" /> : null}
+          {locationIssue === 'refused' ? (
+            <Message text={t.active.locationRefused(location === 'unavailable')} testID="location-refused" />
+          ) : location === 'unavailable' ? (
+            <Message text={t.active.locationMissing} testID="no-location" />
+          ) : null}
           {nobodyReachable ? <Message text={t.active.noFriends} testID="no-friends" /> : null}
           {landscape ? null : radar}
 
@@ -65,7 +78,8 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
             <Row icon="check" text={t.active.accepted} />
             <Row icon="bell" dim={!notified} text={t.active.notify[event.notification_state]} />
             {miles === null ? (
-              <Row icon="people" dim={!notified} text={t.active.friendsOnly} />
+              // Without a position there is no range either.
+              location === 'unavailable' ? null : <Row icon="people" dim={!notified} text={t.active.friendsOnly} />
             ) : (
               <Row
                 icon="people"
@@ -77,8 +91,14 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
             {location === 'unavailable' ? null : (
               <Row
                 icon="pin"
-                dim={location !== 'fresh'}
-                text={location === 'fresh' ? t.active.locationFresh : t.active.locationStale}
+                dim={location !== 'fresh' || locationIssue !== null}
+                text={
+                  location !== 'fresh'
+                    ? t.active.locationStale
+                    : locationIssue
+                      ? t.active.locationUnconfirmed
+                      : t.active.locationFresh
+                }
               />
             )}
             <Row icon="sound" dim text={t.active.siren} />
@@ -88,7 +108,9 @@ export function ActiveScreen({ state, onClose }: { state: Active; onClose: () =>
             {event.approach.length > 0 ? `${t.radar.note}\n${t.not911}` : t.not911}
           </Txt>
         </ScrollView>
-        <View style={styles.footer}>{close}</View>
+        <View style={styles.footer}>
+          <WhistleBar sound={event.level} onSilence={onSilence}>{close}</WhistleBar>
+        </View>
       </View>
     </View>
   );

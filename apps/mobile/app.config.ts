@@ -12,6 +12,8 @@ const localHttp = process.env.WHISTLE_RELEASE !== '1';
 const config: ExpoConfig = {
   name: 'Whistle Dev',
   slug: 'whistle-prototype',
+  // Opens the app from an invite, see src/core/inviteLink.ts.
+  scheme: 'whistle-prototype',
   version: '0.1.0',
   orientation: 'default',
   icon: './assets/icon.png',
@@ -21,6 +23,8 @@ const config: ExpoConfig = {
     bundleIdentifier: id,
     supportsTablet: true,
     infoPlist: {
+      // Only for the whistle: it goes on while the phone is locked, until the person stops it.
+      UIBackgroundModes: ['audio'],
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: localHttp },
     },
   },

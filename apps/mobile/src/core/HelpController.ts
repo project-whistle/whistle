@@ -1,17 +1,19 @@
 import type { LocationAdapter, SirenAdapter } from '../adapters/types';
 import { ApiError, type WhistleApi } from '../api/WhistleApi';
-import type { CreateEvent, Level, OwnEvent } from '../domain/types';
+import type { CreateEvent, ExactLocation, Level, OwnEvent } from '../domain/types';
 import { wait, type Clock } from './clock';
 import { confirmed } from './confirmed';
-import { idle, reduceHelp, type HelpAction, type HelpState, type PinError, type Problem } from './helpState';
+import { idle, reduceHelp, type HelpAction, type HelpState, type LocationIssue, type PinError, type Problem } from './helpState';
+import type { LocationSequence } from './LocationSequence';
+import type { PinCheck } from './PinCheck';
 import type { SettingsKeeper } from './SettingsKeeper';
 
 export const timing = {
   countdownMs: 3_000,
   /** A countdown that ends much later than planned (phone was asleep) needs a fresh press. */
   countdownGraceMs: 10_000,
-  /** The backend refuses requests older than this. */
-  createMaxAgeMs: 120_000,
+  /** After this the app stops trying by itself and says that it does not know. */
+  submitMaxMs: 120_000,
   locationWaitMs: 2_000,
   pollMs: 3_000,
   pollMaxMs: 15_000,
@@ -26,6 +28,8 @@ type Deps = {
   clock: Clock;
   location: LocationAdapter;
   siren: SirenAdapter;
+  pin: PinCheck;
+  sequence: LocationSequence;
   newId: () => string;
 };
 
@@ -39,7 +43,6 @@ export class HelpController {
   private stopPoll: (() => void) | null = null;
   private stopLocation: (() => void) | null = null;
   private pollFailures = 0;
-  private locationSeq = 0;
   private foreground = true;
   private disposed = false;
 
@@ -82,9 +85,10 @@ export class HelpController {
     if (this.state.phase !== 'idle') return;
     const { clock } = this.deps;
     const endsAt = clock.now() + timing.countdownMs;
+    const pressedAt = clock.elapsed();
     this.dispatch({ type: 'pressed', level, endsAt });
     this.stopCountdown = clock.after(timing.countdownMs, () => {
-      if (clock.now() - endsAt > timing.countdownGraceMs) {
+      if (clock.elapsed() - pressedAt > timing.countdownMs + timing.countdownGraceMs) {
         this.dispatch({ type: 'submit_failed', reason: 'expired' });
         return;
       }
@@ -115,7 +119,8 @@ export class HelpController {
    */
   private async submit(level: Level, lookFirst: boolean): Promise<void> {
     const { api, clock, newId } = this.deps;
-    const startedAt = clock.now();
+    const startedAt = clock.elapsed();
+    const device_created_at = new Date(clock.now()).toISOString();
     const location = await this.currentLocation();
     const request = () => {
       const { mode, friend_radius_mi, silent } = this.notifySettings();
@@ -124,7 +129,7 @@ export class HelpController {
         mode,
         friend_radius_mi,
         silent,
-        device_created_at: new Date(startedAt).toISOString(),
+        device_created_at,
         location,
       };
       return { key: newId(), body };
@@ -132,6 +137,7 @@ export class HelpController {
     let { key, body } = request();
     let look = lookFirst;
     let settingsChecked = false;
+    let contradicted = false;
 
     for (let attempt = 0; !this.disposed; attempt++) {
       try {
@@ -143,9 +149,15 @@ export class HelpController {
         return this.attach(await api.createEvent(body, key));
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        if (error.code === 'ACTIVE_EVENT_EXISTS') {
+        // Connect to the running event. If there is none to be found after all, keep asking with
+        // the same request, but slowly and not forever.
+        const exists = error.code === 'ACTIVE_EVENT_EXISTS';
+        if (exists) {
           look = true;
-          continue;
+          if (!contradicted) {
+            contradicted = true;
+            continue;
+          }
         }
         // The backend insists on the saved settings. Being out of date must not stop a call for
         // help: nothing was created, so fetch them and ask again as a new request.
@@ -155,14 +167,14 @@ export class HelpController {
           ({ key, body } = request());
           continue;
         }
-        if (!error.outcomeUnknown) {
+        if (!exists && !error.outcomeUnknown) {
           const expired = error.code === 'STALE_REQUEST' || error.code === 'STALE_LOCATION';
           this.dispatch({ type: 'submit_failed', reason: expired ? 'expired' : 'rejected' });
           return;
         }
-        this.dispatch({ type: 'submit_problem', problem: problemOf(error) });
+        this.dispatch({ type: 'submit_problem', problem: exists ? 'contradiction' : problemOf(error) });
         const delay = error.retryAfterS !== null ? error.retryAfterS * 1000 : at(timing.retryMs, attempt);
-        if (clock.now() + delay - startedAt >= timing.createMaxAgeMs) {
+        if (clock.elapsed() + delay - startedAt >= timing.submitMaxMs) {
           this.dispatch({ type: 'submit_failed', reason: 'unknown' });
           return;
         }
@@ -177,7 +189,8 @@ export class HelpController {
     if (this.state.phase !== 'active') return;
     this.pollFailures = 0;
     this.poll();
-    this.sendLocations(event.id);
+    // Without a position nobody nearby is told, so do not wait for the next round.
+    this.sendLocations(event.id, event.location_status === 'fresh' ? timing.locationMs : 0);
   }
 
   private async findRunningEvent(): Promise<void> {
@@ -216,21 +229,29 @@ export class HelpController {
     this.poll();
   }
 
-  private sendLocations(eventId: string): void {
+  private sendLocations(eventId: string, delay = timing.locationMs): void {
     const running = () => !this.disposed && this.state.phase === 'active' && this.state.event.id === eventId;
     this.stopLocation?.();
-    this.stopLocation = this.deps.clock.after(timing.locationMs, async () => {
+    this.stopLocation = this.deps.clock.after(delay, async () => {
       if (!running()) return;
       const location = await this.currentLocation();
       if (location && running()) {
-        // Whole seconds keep growing across restarts, so an old seq is never reused.
-        this.locationSeq = Math.max(this.locationSeq + 1, Math.floor(this.deps.clock.now() / 1000));
-        await this.deps.api
-          .updateLocation(eventId, this.locationSeq, location, this.deps.newId())
-          .catch(() => undefined);
+        const issue = await this.sendLocation(eventId, location);
+        if (running()) this.dispatch({ type: 'location_sent', issue });
       }
       if (running()) this.sendLocations(eventId);
     });
+  }
+
+  private async sendLocation(eventId: string, location: ExactLocation): Promise<LocationIssue | null> {
+    const { api, sequence, newId } = this.deps;
+    try {
+      await api.updateLocation(eventId, await sequence.next(), location, newId());
+      return null;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      return error.code === 'STALE_LOCATION' ? 'refused' : 'unconfirmed';
+    }
   }
 
   private currentLocation() {
@@ -259,6 +280,7 @@ export class HelpController {
   private async disarm(id: string, pin: string): Promise<PinError | null> {
     try {
       await confirmed(this.deps, (key) => this.deps.api.disarm(id, pin, key));
+      await this.deps.pin.remember(pin);
       return null;
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -273,12 +295,20 @@ export class HelpController {
         current === undefined ? { pin } : { current_pin: current, pin },
         this.deps.newId(),
       );
+      await this.deps.pin.remember(pin);
       return null;
     } catch (error) {
       if (error instanceof ApiError) return pinError(error);
       throw error;
     }
   }
+
+  /**
+   * Asks the backend whether this is the PIN, by setting it to what it is. It counts wrong tries,
+   * and refuses this during a call, where closing the call is the way.
+   */
+  confirmPin = async (pin: string): Promise<PinError | 'close_call' | null> =>
+    this.state.phase === 'active' ? 'close_call' : this.savePin(pin, pin);
 
   private dispatch(action: HelpAction): void {
     const before = this.state;

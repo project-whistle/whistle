@@ -85,6 +85,78 @@ describe('asking for help', () => {
     expect(device.creates()).toHaveLength(before);
   });
 
+  const HOURS = 3600_000;
+  const offsets = [2 * 60_000, -2 * 60_000, 24 * HOURS, -24 * HOURS];
+
+  it.each(offsets)('creates a call with a clock that is wrong by %d ms', async (wrongBy) => {
+    const device = await phone();
+    device.clock.wrongBy = wrongBy;
+    await device.callForHelp();
+    expect(device.creates()).toHaveLength(1);
+    // The backend takes the call but not the position, and that stays visible.
+    expect(device.help.getState()).toMatchObject({
+      phase: 'active',
+      locationIssue: 'refused',
+      event: { location_status: 'unavailable' },
+    });
+    device.clock.wrongBy = 0;
+    await device.clock.advance(20_000);
+    expect(device.help.getState()).toMatchObject({ locationIssue: null, event: { location_status: 'fresh' } });
+  });
+
+  it.each(offsets)('tries for two minutes when the clock changes by %d ms on the way', async (wrongBy) => {
+    const device = await phone({ scenario: 'offline' });
+    await device.callForHelp();
+    device.clock.wrongBy = wrongBy;
+    await device.clock.advance(100_000);
+    expect(phase(device)).toBe('submitting');
+    await device.clock.advance(20_000);
+    expect(device.help.getState()).toMatchObject({ phase: 'failed', reason: 'unknown' });
+    const creates = device.creates();
+    expect(new Set(creates.map((r) => r.idempotencyKey)).size).toBe(1);
+    expect(new Set(creates.map((r) => JSON.stringify(r.body))).size).toBe(1);
+  });
+
+  it('is not put off by a clock that changes during the countdown', async () => {
+    const device = await phone();
+    device.help.press('need_help');
+    device.clock.wrongBy = 24 * HOURS;
+    await device.clock.advance(5_000);
+    expect(phase(device)).toBe('active');
+  });
+
+  describe('when the backend speaks of a running call that it cannot find', () => {
+    const contradict = async () => {
+      const device = await phone();
+      const send = device.backend.send.bind(device.backend);
+      const refusal = { status: 409, body: { error: { code: 'ACTIVE_EVENT_EXISTS' } } };
+      const spy = jest
+        .spyOn(device.backend, 'send')
+        .mockImplementation(async (r) => (r.method === 'POST' && r.path === '/events' ? refusal : send(r)));
+      return { device, recover: () => spy.mockRestore() };
+    };
+
+    it('asks slowly with the same request, says so, and gives up', async () => {
+      const { device } = await contradict();
+      await device.callForHelp();
+      expect(device.help.getState()).toMatchObject({ phase: 'submitting', problem: 'contradiction' });
+      await device.clock.advance(120_000);
+      expect(device.help.getState()).toMatchObject({ phase: 'failed', reason: 'unknown' });
+      const creates = device.creates();
+      expect(creates.length).toBeLessThan(30);
+      expect(new Set(creates.map((r) => r.idempotencyKey)).size).toBe(1);
+      expect(new Set(creates.map((r) => JSON.stringify(r.body))).size).toBe(1);
+    });
+
+    it('gets through once the backend has sorted itself out', async () => {
+      const { device, recover } = await contradict();
+      await device.callForHelp();
+      recover();
+      await device.clock.advance(10_000);
+      expect(phase(device)).toBe('active');
+    });
+  });
+
   it('reports a refusal as a failure', async () => {
     const device = await phone({ scenario: 'rejected' });
     await device.callForHelp();
@@ -208,6 +280,45 @@ describe('closing', () => {
     await device.enterPin(PIN);
     await device.clock.advance(60_000);
     expect(sent()).toBe(3);
+  });
+});
+
+describe('sending the position', () => {
+  const sent = (device: Awaited<ReturnType<typeof phone>>) =>
+    device.requests.filter((r) => r.path.endsWith('/location')).map((r) => (r.body as { seq: number }).seq);
+
+  it('keeps counting up after a restart with the clock set back', async () => {
+    const device = await phone();
+    device.clock.wrongBy = 4_000;
+    await device.callForHelp();
+    await device.clock.advance(16_000);
+    device.clock.wrongBy = -50_000;
+    await device.relaunch();
+    await device.clock.advance(31_000);
+    const numbers = sent(device);
+    expect(numbers).toHaveLength(3);
+    expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b));
+    expect(device.help.getState()).toMatchObject({ phase: 'active', locationIssue: null });
+  });
+
+  it('says when the newest position is not confirmed, until one is', async () => {
+    const device = await phone();
+    await device.callForHelp();
+    device.world.scenario = 'offline';
+    await device.clock.advance(15_000);
+    expect(device.help.getState()).toMatchObject({ locationIssue: 'unconfirmed' });
+    device.world.scenario = 'responders';
+    await device.clock.advance(30_000);
+    expect(device.help.getState()).toMatchObject({ locationIssue: null });
+  });
+
+  it('does not wait when the call went out without one', async () => {
+    const device = await phone({ scenario: 'no_location' });
+    await device.callForHelp();
+    device.world.scenario = 'responders';
+    await device.clock.advance(15_000);
+    await device.relaunch();
+    expect(device.help.getState()).toMatchObject({ event: { location_status: 'fresh' } });
   });
 });
 

@@ -1,12 +1,15 @@
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useApp } from './AppContext';
 import { LanguageScreen } from './LanguagePicker';
-import { EnterCodeScreen, FriendScreen, FriendsScreen, InviteScreen } from './screens/Friends';
+import { FriendScreen, FriendsScreen } from './screens/Friends';
 import { NoteScreen } from './screens/NoteScreen';
 import { NotifyScreen } from './screens/NotifyScreen';
 import { PrivacyScreen } from './screens/PrivacyScreen';
 import { RecordingScreen, RecordingsScreen } from './screens/Recordings';
 import { ChangePinScreen, SettingsScreen } from './screens/Settings';
+import { SoundScreen } from './screens/SoundScreen';
+import type { RootPages } from './Tabs';
 
 type Pages = {
   settings: undefined;
@@ -14,8 +17,7 @@ type Pages = {
   notify: undefined;
   friends: undefined;
   friend: { id: string };
-  invite: undefined;
-  code: undefined;
+  sound: undefined;
   note: undefined;
   pin: undefined;
   recordings: undefined;
@@ -26,6 +28,7 @@ const Stack = createNativeStackNavigator<Pages>();
 
 export function SettingsStack() {
   const { services, prefs, onPrefs } = useApp();
+  const root = useNavigation<NavigationProp<RootPages>>();
   return (
     // Pages are see-through, so sliding one over another would show both.
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
@@ -46,8 +49,7 @@ export function SettingsStack() {
         {({ navigation }) => (
           <FriendsScreen
             onFriend={(id) => navigation.navigate('friend', { id })}
-            onInvite={() => navigation.navigate('invite')}
-            onCode={() => navigation.navigate('code')}
+            onAdd={() => root.navigate('add')}
             onNotify={() => navigation.navigate('notify')}
             onClose={navigation.goBack}
           />
@@ -56,8 +58,7 @@ export function SettingsStack() {
       <Stack.Screen name="friend">
         {({ navigation, route }) => <FriendScreen id={route.params.id} onClose={navigation.goBack} />}
       </Stack.Screen>
-      <Stack.Screen name="invite">{({ navigation }) => <InviteScreen onClose={navigation.goBack} />}</Stack.Screen>
-      <Stack.Screen name="code">{({ navigation }) => <EnterCodeScreen onClose={navigation.goBack} />}</Stack.Screen>
+      <Stack.Screen name="sound">{({ navigation }) => <SoundScreen onClose={navigation.goBack} />}</Stack.Screen>
       <Stack.Screen name="note">
         {({ navigation }) => (
           <NoteScreen

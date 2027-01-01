@@ -108,7 +108,11 @@ export function person(number: number, token = issue(number)) {
         store,
         phone: new SimulatedPhone(clock),
         siren: { start: () => undefined, stop: () => undefined },
+        whistle: { play: async () => ({ volume: 1, headphones: false }), stop: async () => undefined, onStopped: () => () => undefined },
+        contacts: [],
+        share: async () => false,
         recordings: new MockRecordings(clock, store),
+        digest: async (text) => text,
         newId,
       });
       services.start();

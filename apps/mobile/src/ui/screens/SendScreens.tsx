@@ -5,14 +5,32 @@ import { useStrings } from '../../i18n';
 import { Orb } from '../Orb';
 import { Badge, Button, Page, Txt, useAnnounce } from '../parts';
 import { levelLook } from '../theme';
+import { WhistleBar } from '../WhistleButton';
 
 /** No waves here: they would look as if the call were already out. */
-export function SubmittingScreen({ level, problem }: { level: Level; problem: Problem | null }) {
+export function SubmittingScreen({
+  level,
+  problem,
+  onSilence,
+}: {
+  level: Level;
+  problem: Problem | null;
+  onSilence: () => void;
+}) {
   const t = useStrings();
   const title = problem ? t.submitting.unknownTitle : t.submitting.title;
   useAnnounce(title);
   return (
-    <Page centered footer={<Txt kind="note" center>{t.not911}</Txt>}>
+    <Page
+      centered
+      footer={
+        <>
+          <Txt kind="note" center>{t.not911}</Txt>
+          {/* The one thing that helps while nobody has been told yet. */}
+          <WhistleBar sound={level} onSilence={onSilence} look="quiet" />
+        </>
+      }
+    >
       <Orb level={level} size={132} halo={20}>
         <ActivityIndicator size="large" color={levelLook[level].ink} />
       </Orb>
@@ -25,13 +43,17 @@ export function SubmittingScreen({ level, problem }: { level: Level; problem: Pr
 }
 
 export function FailedScreen({
+  level,
   reason,
   onRetry,
   onDismiss,
+  onSilence,
 }: {
+  level: Level;
   reason: FailReason;
   onRetry: () => void;
   onDismiss: () => void;
+  onSilence: () => void;
 }) {
   const t = useStrings();
   const { title, body } = t.failed[reason];
@@ -42,7 +64,9 @@ export function FailedScreen({
       footer={
         <>
           <Button label={t.failed.retry} onPress={onRetry} testID="retry" />
-          <Button look="quiet" label={t.failed.dismiss} onPress={onDismiss} testID="dismiss-failure" />
+          <WhistleBar sound={level} onSilence={onSilence} look="quiet">
+            <Button fill look="quiet" label={t.failed.dismiss} onPress={onDismiss} testID="dismiss-failure" />
+          </WhistleBar>
         </>
       }
     >

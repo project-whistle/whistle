@@ -12,15 +12,13 @@ name: People nearby, what is not open yet, and the locked simulated recording
 - extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
 - runFlow: steps/close.yaml
 - tapOn: { id: tab-settings }
-- scrollUntilVisible: { element: { id: open-recordings }, centerElement: true }
-- tapOn: { id: open-recordings }
+- runFlow: { file: steps/tap.yaml, env: { ID: open-recordings } }
 - assertVisible: { id: recordings-simulated }
-- tapOn: { id: recording }
+- runFlow: { file: steps/tap.yaml, env: { ID: recording } }
 - scrollUntilVisible: { element: { id: export }, centerElement: true }
 - extendedWaitUntil: { visible: { id: export, enabled: true }, timeout: 30000 }
-- tapOn: { id: export }
+- runFlow: { file: steps/tap.yaml, env: { ID: export } }
 - extendedWaitUntil: { notVisible: { id: export }, timeout: 10000 }
-- scrollUntilVisible: { element: { id: remove-recording }, centerElement: true }
-- tapOn: { id: remove-recording }
+- runFlow: { file: steps/tap.yaml, env: { ID: remove-recording } }
 - tapOn: { id: remove-recording-confirm }
-- extendedWaitUntil: { visible: { id: cannot-delete }, timeout: 5000 }
+- scrollUntilVisible: { element: { id: cannot-delete }, direction: UP, visibilityPercentage: 30, timeout: 30000 }

@@ -36,6 +36,7 @@ export function Onboarding({
   if (step === 'welcome') {
     return (
       <Page
+        key="welcome"
         footer={
           <>
             <Txt center style={{ fontWeight: '600' }}>{t.not911}</Txt>

@@ -20,7 +20,8 @@ export function Orb({
 }) {
   const id = useId();
   const { light, body, shade } = levelLook[level];
-  const full = size + halo * 2;
+  // Whole points, so that the edge of the glow is not cut off.
+  const full = Math.ceil(size + halo * 2);
   const middle = full / 2;
   return (
     <View style={[styles.center, { width: full, height: full }]}>
@@ -32,7 +33,7 @@ export function Orb({
             <Stop offset="1" stopColor={shade} />
           </RadialGradient>
         </Defs>
-        {halo ? <Circle cx={middle} cy={middle} r={middle} fill={body} opacity={0.06} /> : null}
+        {halo ? <Circle cx={middle} cy={middle} r={middle - 1} fill={body} opacity={0.06} /> : null}
         {halo ? <Circle cx={middle} cy={middle} r={size / 2 + halo * 0.52} fill={body} opacity={0.13} /> : null}
         <Circle cx={middle} cy={middle} r={size / 2} fill={`url(#${id})`} />
       </Svg>

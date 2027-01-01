@@ -1,0 +1,44 @@
+appId: dev.whistle.prototype
+name: Add friends from any tab, face to face, by phone number, from the contacts, with a shared invite and a scanned code
+---
+- runFlow: steps/fresh.yaml
+- tapOn: { id: add-friend-anywhere }
+- runFlow: { file: steps/tap.yaml, env: { ID: add-face-to-face } }
+- scrollUntilVisible: { element: { id: qr-code }, timeout: 30000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: accept-friend } }
+- scrollUntilVisible: { element: { id: friend-added }, direction: UP, visibilityPercentage: 30, timeout: 30000 }
+- tapOn: { id: back }
+- runFlow: { file: steps/tap.yaml, env: { ID: add-by-contact } }
+- tapOn: { id: contact-search }
+- inputText: "maya"
+- tapOn: { id: contact }
+- runFlow: { file: steps/tap.yaml, env: { ID: send-to-contact } }
+- extendedWaitUntil: { visible: { id: contact-sent }, timeout: 5000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: contact-done } }
+# It is above the row for contacts.
+- scrollUntilVisible: { element: { id: add-by-phone }, direction: UP, centerElement: true, speed: 10, timeout: 90000 }
+- waitForAnimationToEnd
+- tapOn: { id: add-by-phone }
+- tapOn: { id: phone-field }
+- inputText: "2125550104"
+- runFlow: { file: steps/tap.yaml, env: { ID: phone-next } }
+- runFlow: { file: steps/tap.yaml, env: { ID: send-to-contact } }
+- extendedWaitUntil: { visible: { id: contact-sent }, timeout: 5000 }
+# Only opens the share sheet of the phone. Nothing is sent.
+- runFlow: { file: steps/tap.yaml, env: { ID: share-invite } }
+- extendedWaitUntil: { visible: { id: PopoverDismissRegion }, timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: { id: PopoverDismissRegion }
+- extendedWaitUntil: { visible: { id: contact-done }, timeout: 5000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: contact-done } }
+# What the phone's own camera does with the QR code of someone else.
+- openLink: whistle-prototype://add?code=TEST-1234
+- tapOn: { text: "Open|打开", optional: true }
+- extendedWaitUntil: { visible: "加这个人为好友？", timeout: 10000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: send-request } }
+# Back on the page where it was left, maybe scrolled down.
+- scrollUntilVisible: { element: { id: add-friend }, direction: UP, timeout: 60000 }
+- tapOn: { id: back }
+- tapOn: { id: tab-settings }
+- runFlow: { file: steps/tap.yaml, env: { ID: open-friends } }
+- scrollUntilVisible: { element: { text: "Maya.*" }, timeout: 60000 }

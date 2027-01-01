@@ -45,6 +45,7 @@ export class FriendsController extends Store<FriendsState> {
   }
 
   request = (code: string) => this.act((key) => this.deps.api.requestFriend(code, key));
+  requestByPhone = (phone: string) => this.act((key) => this.deps.api.requestFriendByPhone(phone, key));
   decide = (id: string, decision: 'accept' | 'decline') =>
     this.act((key) => this.deps.api.decideRequest(id, decision, key));
   change = (id: string, change: FriendChange) => this.act((key) => this.deps.api.changeFriend(id, change, key));

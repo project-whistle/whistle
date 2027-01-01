@@ -7,7 +7,7 @@ import { NewPin } from '../NewPin';
 import { Badge, Button, LinkRow, Page, Panel, Row, Txt } from '../parts';
 import { PinPad } from '../PinPad';
 
-type SettingsPage = 'language' | 'notify' | 'friends' | 'note' | 'pin' | 'recordings' | 'privacy';
+type SettingsPage = 'language' | 'notify' | 'friends' | 'note' | 'sound' | 'pin' | 'recordings' | 'privacy';
 
 export function SettingsScreen({ onOpen }: { onOpen: (page: SettingsPage) => void }) {
   const t = useStrings();
@@ -23,6 +23,7 @@ export function SettingsScreen({ onOpen }: { onOpen: (page: SettingsPage) => voi
         {link('notify', 'bell', t.notify.title, settings ? t.notify.modes[settings.mode].label : t.common.loading)}
         {link('friends', 'people', t.friends.title, t.friends.hint)}
         {link('note', 'person', t.note.title, prefs.note || t.note.empty)}
+        {link('sound', 'whistle', t.whistle.title, t.whistle.hint)}
       </Panel>
       <Panel>
         {link('pin', 'lock', t.settings.pin, t.settings.pinHint)}

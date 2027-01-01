@@ -51,7 +51,7 @@ export function RecordingScreen({ id, onClose }: { id: string; onClose: () => vo
   const footer = <BackButton onPress={onClose} />;
   if (!recording) {
     return (
-      <Page centered footer={footer}>
+      <Page key="gone" centered footer={footer}>
         <Badge icon="video" size={96} />
         <Txt center testID="recording-gone">{list ? t.recordings.gone : t.common.loading}</Txt>
       </Page>

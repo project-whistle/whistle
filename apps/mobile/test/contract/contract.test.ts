@@ -1,4 +1,4 @@
-import { newId, person, PIN, startBackend, stopBackend, until } from './backend';
+import { at, newId, person, PIN, startBackend, stopBackend, until } from './backend';
 
 const here = { lat: 0, lng: 0 };
 const nearby = { lat: 0.0042, lng: 0.0045 };
@@ -48,6 +48,52 @@ describe('calling for help', () => {
     expect(await api.getActiveEvent()).toBeNull();
   });
 
+  it('refuses the same key with other content', async () => {
+    const { api, call } = person(7);
+    const key = newId();
+    const event = await call('help_now', null, key);
+    await expect(call('need_help', null, key)).rejects.toMatchObject({ status: 409 });
+    expect((await api.getActiveEvent())!.id).toBe(event.id);
+    await api.disarm(event.id, PIN, newId());
+  });
+
+  it.each([-24 * 3600_000, -125_000, 125_000, 24 * 3600_000])(
+    'accepts a call from a phone whose clock is wrong by %d ms, but not its position',
+    async (wrongBy) => {
+      const { api } = person(7);
+      const { mode, friend_radius_mi, silent } = await api.getSettings();
+      const wrong = new Date(Date.now() + wrongBy).toISOString();
+      const location = { ...at(here), captured_at: wrong };
+      const body = { level: 'help_now' as const, mode, friend_radius_mi, silent, device_created_at: wrong, location };
+      const event = await api.createEvent(body, newId());
+      try {
+        expect(event).toMatchObject({ status: 'active', location_status: 'unavailable' });
+        await expect(api.updateLocation(event.id, 1, location, newId())).rejects.toMatchObject({
+          status: 409,
+          code: 'STALE_LOCATION',
+        });
+      } finally {
+        await api.disarm(event.id, PIN, newId());
+      }
+    },
+  );
+
+  it('keeps the newest position when an older one arrives late', async () => {
+    const [caller, helper] = [person(7), person(6)];
+    const event = await caller.call('help_now', null);
+    expect(event.location_status).toBe('unavailable');
+    await helper.standAt(here);
+    await caller.api.updateLocation(event.id, 2, at(nearby), newId());
+    await expect(caller.api.updateLocation(event.id, 1, at(here), newId())).rejects.toMatchObject({
+      status: 409,
+      code: 'STALE_LOCATION',
+    });
+    await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
+    expect((await helper.api.respond(event.id, null, newId())).exact).toMatchObject(nearby);
+    await caller.api.disarm(event.id, PIN, newId());
+    await helper.api.leaveSquare(newId());
+  });
+
   it('refuses settings that differ from the saved ones', async () => {
     const { api } = person(2);
     const input = {
@@ -68,6 +114,16 @@ describe('calling for help', () => {
       await expect(api.disarm(event.id, '000000', newId())).rejects.toMatchObject({ status: 403 });
     }
     await expect(api.disarm(event.id, PIN, newId())).rejects.toMatchObject({ status: 429, retryAfterS: 60 });
+  });
+
+  // How a phone that has never seen the PIN finds out whether it is the right one.
+  it('confirms a PIN that is set to itself, except during a call', async () => {
+    const { api, call } = person(7);
+    await expect(api.setPin({ current_pin: '000000', pin: '000000' }, newId())).rejects.toMatchObject({ status: 403 });
+    await api.setPin({ current_pin: PIN, pin: PIN }, newId());
+    const event = await call('need_help', null);
+    await expect(api.setPin({ current_pin: PIN, pin: PIN }, newId())).rejects.toMatchObject({ status: 409 });
+    await api.disarm(event.id, PIN, newId());
   });
 
   it('changes the PIN only with the current one', async () => {
@@ -93,6 +149,9 @@ describe('answering a call', () => {
       responder_count: 1,
       approach: [{ from: 'SW', distance_mi: 0.4, count: 1 }],
     });
+    // Answering twice counts once, and a direction nobody repeats goes away.
+    expect(await helper.api.respond(event.id, '护士', newId())).toMatchObject({ responder_count: 1 });
+    await until(() => caller.api.getEvent(event.id), (now) => now.approach.length === 0, 30_000);
     await caller.api.disarm(event.id, PIN, newId());
     expect(await helper.api.getAlerts()).toHaveLength(0);
     expect(await helper.api.getAlert(event.id)).toMatchObject({ status: 'ended', exact: null, approx: null });
@@ -120,6 +179,8 @@ it('makes friends, lets them see more, and cuts them off when blocked', async ()
   await friend.api.requestFriend(code, newId());
   await expect(friend.api.requestFriend(code, newId())).rejects.toMatchObject({ status: 404 });
   expect(await friend.api.getFriendRequests()).toMatchObject([{ direction: 'outgoing', status: 'pending' }]);
+  // Not in contract 0.1 yet. The app says so instead of pretending.
+  await expect(friend.api.requestFriendByPhone('+1 212 555 0101', newId())).rejects.toMatchObject({ status: 400 });
   const [request] = await me.api.getFriendRequests();
   expect(request).toMatchObject({ direction: 'incoming', display_name: 'Synthetic 15' });
   await me.api.decideRequest(request!.id, 'accept', newId());

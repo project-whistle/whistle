@@ -41,7 +41,28 @@ export interface RecordingsAdapter {
   reset(): Promise<void>;
 }
 
-/** The loud whistle. This prototype never plays a sound. */
+/** One for each kind of call for help, and one for whoever is coming. */
+export type WhistleSound = Level | 'coming';
+
+/** The whistle that a person turns on and off by hand. */
+export interface WhistleAdapter {
+  /**
+   * Repeats until it is stopped. With a title it can also be stopped on the lock screen. With null
+   * only the app can stop it, and it comes back after a phone call. The volume is from 0 to 1.
+   */
+  play(sound: WhistleSound, title: string | null): Promise<{ volume: number; headphones: boolean }>;
+  stop(): Promise<void>;
+  /** Something other than `stop` ended it, such as the lock screen. Gives a way to stop listening. */
+  onStopped(listener: () => void): () => void;
+}
+
+/** One person the user picked from the address book. The number has its country code (E.164). */
+export type Contact = { name: string; phone: string };
+
+/** Lets the person send a text with an app of their choice. false when they changed their mind. */
+export type ShareAdapter = (message: string) => Promise<boolean>;
+
+/** The whistle that starts by itself with a call. This prototype never plays it. */
 export interface SirenAdapter {
   start(rhythm: 'intermittent' | 'continuous'): void;
   stop(): void;
