@@ -1,10 +1,11 @@
 appId: dev.whistle.prototype
-name: No location, lost replies, wrong clock, refused, offline
+name: No location, lost replies, wrong clock, refused position, refused call, lost call, offline
 ---
 - runFlow: steps/fresh.yaml
 - runFlow: { file: steps/scenario.yaml, env: { NAME: no_location } }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: { id: no-location }, timeout: 10000 }
+- assertVisible: ".*附近通知尚未确认，正在尝试获取位置.*"
 - runFlow: steps/close.yaml
 - runFlow: { file: steps/scenario.yaml, env: { NAME: reply_lost } }
 - tapOn: { id: call-need_help }
@@ -13,7 +14,12 @@ name: No location, lost replies, wrong clock, refused, offline
 - runFlow: steps/close.yaml
 - runFlow: { file: steps/scenario.yaml, env: { NAME: wrong_clock } }
 - tapOn: { id: call-need_help }
-- extendedWaitUntil: { visible: { id: location-refused }, timeout: 10000 }
+- extendedWaitUntil: { visible: ".*人响应", timeout: 20000 }
+- assertNotVisible: { id: no-location }
+- runFlow: steps/close.yaml
+- runFlow: { file: steps/scenario.yaml, env: { NAME: location_refused } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: ".*刚才的位置没有被接受.*", timeout: 15000 }
 - runFlow: steps/close.yaml
 - runFlow: { file: steps/scenario.yaml, env: { NAME: rejected } }
 - tapOn: { id: call-need_help }
@@ -21,6 +27,12 @@ name: No location, lost replies, wrong clock, refused, offline
 - runFlow: { file: steps/tap.yaml, env: { ID: dismiss-failure } }
 - runFlow: { file: steps/scenario.yaml, env: { NAME: responders } }
 - tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
+# "Not found" is not "ended".
+- runFlow: { file: steps/scenario.yaml, env: { NAME: event_gone } }
+- extendedWaitUntil: { visible: 查不到这次求助了, timeout: 15000 }
+- runFlow: { file: steps/scenario.yaml, env: { NAME: responders } }
+- runFlow: { file: steps/tap.yaml, env: { ID: retry } }
 - extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
 - runFlow: { file: steps/scenario.yaml, env: { NAME: offline } }
 - extendedWaitUntil: { visible: { id: connection-lost }, timeout: 20000 }

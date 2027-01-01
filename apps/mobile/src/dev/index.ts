@@ -11,6 +11,12 @@ export { createLocalBackend } from './localBackend';
 export const withFaults = (inner: Transport, clock: Clock, world: World): Transport =>
   new FaultTransport(inner, clock, world);
 
+/** In one scenario the time of day on the phone is a day off. Nothing may depend on it. */
+export const withWorldClock = (clock: Clock, world: World): Clock => ({
+  ...clock,
+  now: () => clock.now() + (world.scenario === 'wrong_clock' ? 24 * 3600_000 : 0),
+});
+
 const KEY = 'dev_world';
 
 export async function restoreWorld(store: KeyValueStore, world: World) {

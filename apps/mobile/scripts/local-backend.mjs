@@ -78,7 +78,11 @@ async function startBackend() {
     await sleep(100);
     if (backend.exitCode !== exitCode) throw new Error('The backend stopped. Is the port in use?');
     const health = await fetch(`${API}/health`).then((r) => r.json(), () => null);
-    if (health?.data?.environment === 'mock') return;
+    if (health?.data?.environment !== 'mock') continue;
+    if (health.data.api_version !== '0.2') {
+      console.warn(`This backend speaks contract ${health.data.api_version}. Positions need 0.2, so nobody is told about calls.`);
+    }
+    return;
   }
   throw new Error('The backend did not start');
 }
@@ -134,17 +138,23 @@ async function answerCalls() {
   }
 }
 
-const place = () => ({ lat: 0.0042, lng: 0.0045, accuracy_m: 15, captured_at: new Date().toISOString() });
+/** A position measured right now. null when the backend does not tell the time. */
+async function sample(person) {
+  const clock = await api(person, 'GET', '/location-clock').catch(() => null);
+  if (!clock) return null;
+  return { lat: 0.0042, lng: 0.0045, accuracy_m: 15, age_ms: 0, time_anchor: clock.time_anchor };
+}
 const running = async (person) => api(person, 'GET', '/events/active');
 
 async function keepCallersLocated() {
   for (const person of [FRIEND, ...CALLERS]) {
     const event = await running(person);
     if (!event) continue;
-    await api(person, 'PUT', `/events/${event.id}/location`, {
-      seq: Math.floor(Date.now() / 1000),
-      location: place(),
-    });
+    const location = await sample(person);
+    if (!location) continue;
+    const path = `/events/${event.id}/location`;
+    const { accepted_seq } = await api(person, 'GET', path);
+    await api(person, 'PUT', path, { seq: accepted_seq + 1, location });
   }
 }
 
@@ -182,7 +192,7 @@ const actions = {
       friend_radius_mi: settings.friend_radius_mi,
       silent: settings.silent,
       device_created_at: new Date().toISOString(),
-      location: place(),
+      location: await sample(caller),
     });
     return { id };
   },

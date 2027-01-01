@@ -1,0 +1,6 @@
+# With the PIN that the backend gives every invented account.
+appId: dev.whistle.prototype
+---
+- tapOn: { id: close-help }
+- runFlow: { file: ../../e2e/steps/pin.yaml, env: { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6 } }
+- extendedWaitUntil: { visible: { id: call-need_help }, timeout: 10000 }

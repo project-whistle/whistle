@@ -111,7 +111,9 @@ export function AlertScreen({ open }: { open: OpenAlert }) {
               : t.alert.friendNote
             : alert.approx
               ? t.alert.approxNote
-              : t.alert.noPosition}
+              : open.checking
+                ? t.alert.checking
+                : t.alert.noPosition}
         </Txt>
       </View>
       <Panel>

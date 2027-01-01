@@ -23,13 +23,9 @@ export function SubmittingScreen({
   return (
     <Page
       centered
-      footer={
-        <>
-          <Txt kind="note" center>{t.not911}</Txt>
-          {/* The one thing that helps while nobody has been told yet. */}
-          <WhistleBar sound={level} onSilence={onSilence} look="quiet" />
-        </>
-      }
+      notice={<Txt kind="note" center>{t.not911}</Txt>}
+      // The one thing that helps while nobody has been told yet.
+      footer={<WhistleBar sound={level} onSilence={onSilence} look="quiet" />}
     >
       <Orb level={level} size={132} halo={20}>
         <ActivityIndicator size="large" color={levelLook[level].ink} />
@@ -63,7 +59,7 @@ export function FailedScreen({
       centered
       footer={
         <>
-          <Button label={t.failed.retry} onPress={onRetry} testID="retry" />
+          <Button label={reason === 'unknown' ? t.failed.goOn : t.failed.retry} onPress={onRetry} testID="retry" />
           <WhistleBar sound={level} onSilence={onSilence} look="quiet">
             <Button fill look="quiet" label={t.failed.dismiss} onPress={onDismiss} testID="dismiss-failure" />
           </WhistleBar>

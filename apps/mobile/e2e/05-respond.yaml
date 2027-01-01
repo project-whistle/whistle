@@ -12,6 +12,17 @@ name: Someone nearby calls, "I might go", simulated directions, the end
 - extendedWaitUntil: { visible: { id: alert-exact }, timeout: 10000 }
 - tapOn: { id: navigate }
 - extendedWaitUntil: { visible: { id: stop-navigation }, timeout: 5000 }
+# Back from another app, the position is confirmed again and the directions go on.
+- pressKey: Home
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: { id: alert-exact }, timeout: 10000 }
+- assertVisible: { id: stop-navigation }
+# Signed out: the position goes at once.
+- runFlow: { file: steps/scenario.yaml, env: { NAME: signed_out } }
+- extendedWaitUntil: { notVisible: { id: alert-exact }, timeout: 10000 }
+- assertNotVisible: { id: stop-navigation }
+- runFlow: { file: steps/scenario.yaml, env: { NAME: responders } }
+- extendedWaitUntil: { visible: { id: alert-exact }, timeout: 40000 }
 - runFlow: { file: steps/dev.yaml, env: { BUTTON: send-end } }
 - extendedWaitUntil: { visible: { id: alert-ended }, timeout: 15000 }
 - assertNotVisible: { id: alert-exact }

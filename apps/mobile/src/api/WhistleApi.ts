@@ -2,11 +2,13 @@ import type {
   Alert,
   CreateEvent,
   Direction,
-  ExactLocation,
   Friend,
   FriendChange,
   FriendRequest,
   Invite,
+  LocationClock,
+  LocationSample,
+  LocationState,
   Nearby,
   OwnEvent,
   PinChange,
@@ -19,6 +21,8 @@ import {
   asFriend,
   asFriendRequest,
   asInvite,
+  asLocationClock,
+  asLocationState,
   asNearby,
   asOwnEvent,
   asPage,
@@ -54,7 +58,11 @@ export interface WhistleApi {
   getActiveEvent(): Promise<OwnEvent | null>;
   getEvent(id: string): Promise<OwnEvent>;
   createEvent(input: CreateEvent, key: string): Promise<OwnEvent>;
-  updateLocation(id: string, seq: number, location: ExactLocation, key: string): Promise<void>;
+  /** Contains no position. It is fetched before one is measured. */
+  getLocationClock(): Promise<LocationClock>;
+  getLocationState(id: string): Promise<LocationState>;
+  /** `seq` has to be the accepted one plus 1. */
+  updateLocation(id: string, seq: number, location: LocationSample, key: string): Promise<LocationState>;
   disarm(id: string, pin: string, key: string): Promise<void>;
 
   getAlerts(): Promise<Alert[]>;
@@ -73,7 +81,7 @@ export interface WhistleApi {
   createInvite(key: string): Promise<Invite>;
   requestFriend(code: string, key: string): Promise<void>;
   /**
-   * Proposed, not in contract 0.1. The answer must be the same whether or not the number has an
+   * Proposed, not in contract 0.2. The answer must be the same whether or not the number has an
    * account, so that nobody can find out who uses the app.
    */
   requestFriendByPhone(phone: string, key: string): Promise<void>;
@@ -158,13 +166,22 @@ export function createWhistleApi(transport: Transport): WhistleApi {
       const data = await call({ method: 'POST', path: '/events', body, idempotencyKey });
       return decode(() => asOwnEvent(data));
     },
+    async getLocationClock() {
+      const data = await call({ method: 'GET', path: '/location-clock' });
+      return decode(() => asLocationClock(data));
+    },
+    async getLocationState(id) {
+      const data = await call({ method: 'GET', path: `/events/${id}/location` });
+      return decode(() => asLocationState(data));
+    },
     async updateLocation(id, seq, location, idempotencyKey) {
-      await call({
+      const data = await call({
         method: 'PUT',
         path: `/events/${id}/location`,
         body: { seq, location },
         idempotencyKey,
       });
+      return decode(() => asLocationState(data));
     },
     async disarm(id, pin, idempotencyKey) {
       const data = await call({

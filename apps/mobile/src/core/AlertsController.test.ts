@@ -105,6 +105,151 @@ describe('a call from a stranger', () => {
   });
 });
 
+describe('a position that this person may no longer see', () => {
+  const shown = (device: Phone) => {
+    const { open: now, items } = device.services.alerts.getState();
+    const all = [...(now ? [now] : []), ...items];
+    return all.some(({ alert, route }) => alert.exact || alert.approx || route);
+  };
+  /** Keeps back the answers to some requests, as a slow network would. */
+  const hold = (device: Phone, which: (path: string) => boolean) => {
+    const send = device.backend.send.bind(device.backend);
+    const waiting: (() => void)[] = [];
+    const spy = jest.spyOn(device.backend, 'send').mockImplementation(async (request) => {
+      const answer = await send(request);
+      if (which(request.path)) await new Promise<void>((go) => waiting.push(go));
+      return answer;
+    });
+    return {
+      waiting,
+      async release() {
+        spy.mockRestore();
+        waiting.forEach((go) => go());
+        await device.clock.advance(0);
+      },
+    };
+  };
+  const responded = async () => {
+    const device = await alerted();
+    await device.settle(device.services.alerts.respond(null));
+    device.services.alerts.startNavigation();
+    expect(shown(device)).toBe(true);
+    return device;
+  };
+
+  it('goes at once when signed out, together with the directions', async () => {
+    const device = await responded();
+    device.world.scenario = 'signed_out';
+    await device.clock.advance(6_000);
+    expect(shown(device)).toBe(false);
+    expect(open(device)).toMatchObject({ navigating: false, connected: false, over: null });
+    // And comes back once the backend says so again.
+    device.world.scenario = 'responders';
+    await device.clock.advance(30_000);
+    expect(open(device)).toMatchObject({ connected: true, navigating: false });
+    expect(open(device)!.alert.exact).not.toBeNull();
+  });
+
+  it('is not brought back by an answer from before', async () => {
+    const device = await responded();
+    const { id } = open(device)!.alert;
+    const late = hold(device, (path) => path === '/alerts' || path === `/events/${id}`);
+    await device.clock.advance(6_000);
+    expect(late.waiting.length).toBeGreaterThanOrEqual(2);
+    // Meanwhile the app goes to the background and comes back without a connection.
+    device.services.setForeground(false);
+    expect(shown(device)).toBe(false);
+    device.world.scenario = 'offline';
+    device.services.setForeground(true);
+    await late.release();
+    await device.clock.advance(3_000);
+    expect(shown(device)).toBe(false);
+  });
+
+  it('stays away after the end, whatever arrives late', async () => {
+    const device = await responded();
+    const late = hold(device, (path) => path === '/alerts');
+    await device.clock.advance(5_000);
+    expect(late.waiting).not.toHaveLength(0);
+    await device.backend.endAlerts();
+    await device.clock.advance(4_000);
+    expect(open(device)).toMatchObject({ over: 'ended' });
+    await late.release();
+    expect(shown(device)).toBe(false);
+  });
+
+  it('is hidden in the background, and confirmed before it is shown again', async () => {
+    const device = await responded();
+    device.services.setForeground(false);
+    expect(shown(device)).toBe(false);
+    device.services.setForeground(true);
+    expect(open(device)).toMatchObject({ checking: true, navigating: true });
+    expect(shown(device)).toBe(false);
+    await device.clock.advance(1_000);
+    expect(open(device)).toMatchObject({ checking: false, navigating: true, connected: true });
+    expect(shown(device)).toBe(true);
+  });
+
+  it('does not come back when the access ended in the meantime', async () => {
+    const device = await responded();
+    device.services.setForeground(false);
+    device.world.scenario = 'event_gone';
+    device.services.setForeground(true);
+    await device.clock.advance(1_000);
+    expect(open(device)).toMatchObject({ over: 'no_access', navigating: false });
+    expect(shown(device)).toBe(false);
+  });
+
+  it('is gone after a minute, also with a clock that is set back, and with an answer that hangs', async () => {
+    const device = await responded();
+    device.clock.wrongBy = -24 * 3600_000;
+    const never = hold(device, () => true);
+    await device.clock.advance(61_000);
+    expect(shown(device)).toBe(false);
+    expect(open(device)).toMatchObject({ navigating: false });
+    // The app goes on asking by itself.
+    await never.release();
+    await device.clock.advance(40_000);
+    expect(shown(device)).toBe(true);
+  });
+
+  it('is not replaced by an older answer that arrives last', async () => {
+    const device = await alerted();
+    const { id } = open(device)!.alert;
+    const late = hold(device, (path) => path === `/events/${id}`);
+    await device.clock.advance(3_500);
+    expect(late.waiting).toHaveLength(1);
+    await device.settle(device.services.alerts.respond(null));
+    expect(open(device)!.alert).toMatchObject({ responded: true });
+    await late.release();
+    expect(open(device)!.alert).toMatchObject({ responded: true, viewer: 'responded' });
+  });
+
+  it('sends nothing when an answer arrives in the background', async () => {
+    const device = await alerted();
+    const late = hold(device, (path) => path.endsWith('/responses'));
+    void device.services.alerts.respond(null);
+    await device.clock.advance(1_000);
+    device.services.setForeground(false);
+    await late.release();
+    const before = device.requests.length;
+    await device.clock.advance(120_000);
+    expect(device.requests).toHaveLength(before);
+    expect(shown(device)).toBe(false);
+    device.services.setForeground(true);
+    await device.clock.advance(1_000);
+    expect(open(device)).toMatchObject({ sending: false, alert: { responded: true } });
+  });
+});
+
+it('gives no direction when this phone does not know where it is itself', async () => {
+  const device = await alerted();
+  device.world.scenario = 'no_location';
+  await device.clock.advance(4_000);
+  expect(open(device)).toMatchObject({ route: null, connected: true });
+  expect(open(device)!.alert.approx).not.toBeNull();
+});
+
 it('shows the exact place of a friend right away, with the name', async () => {
   const device = await alerted({ friend: true });
   expect(open(device)!.alert).toMatchObject({ viewer: 'friend', friend_name: 'Alex (test)', responded: false });

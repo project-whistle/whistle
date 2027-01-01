@@ -117,24 +117,49 @@ it('says that a missing location stops notifications', async () => {
   const device = await open('no_location');
   await fireEvent.press(screen.getByText('快来救我'));
   await pass(device, 5_000);
-  expect(screen.getByText(zh.active.locationMissing)).toBeTruthy();
+  expect(screen.getByText(zh.active.locating('missing'))).toBeTruthy();
   expect(screen.queryByText(zh.active.noFriends)).toBeNull();
   expect(screen.queryByText(zh.active.friendsOnly)).toBeNull();
 });
 
-it('names a wrong clock as the likely reason for a refused position', async () => {
-  const device = await open('wrong_clock');
+it('never sounds like success while no position is accepted', async () => {
+  const device = await open('location_refused');
   await fireEvent.press(screen.getByText('快来救我'));
-  await pass(device, 5_000);
-  expect(screen.getByText(zh.active.locationRefused(true))).toBeTruthy();
+  await pass(device, 7_000);
+  expect(screen.getByText(zh.active.locating('refused'))).toBeTruthy();
+  expect(screen.getByText(zh.active.notify.unconfirmed)).toBeTruthy();
   device.world.scenario = 'responders';
-  await pass(device, 20_000);
-  expect(screen.queryByTestId('location-refused')).toBeNull();
+  await pass(device, 12_000);
+  expect(screen.queryByTestId('no-location')).toBeNull();
   expect(screen.getByText(zh.active.locationFresh)).toBeTruthy();
-  device.world.scenario = 'wrong_clock';
-  await pass(device, 20_000);
-  expect(screen.getByText(zh.active.locationRefused(false))).toBeTruthy();
+  device.world.scenario = 'location_refused';
+  await pass(device, 16_000);
   expect(screen.getByText(zh.active.locationUnconfirmed)).toBeTruthy();
+});
+
+it('goes on with the same call after an unclear result, and says so', async () => {
+  const device = await open('offline');
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 125_000);
+  expect(screen.getByText(zh.failed.unknown.title)).toBeTruthy();
+  device.world.scenario = 'responders';
+  await fireEvent.press(screen.getByText(zh.failed.goOn));
+  await pass(device, 3_000);
+  expect(screen.getByTestId('active')).toBeTruthy();
+  expect(new Set(device.creates().map((r) => r.idempotencyKey)).size).toBe(1);
+});
+
+it('keeps whistling when the call cannot be found any more, and does not call it closed', async () => {
+  const device = await open();
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  await fireEvent.press(screen.getByTestId('blow-whistle'));
+  device.world.scenario = 'event_gone';
+  await pass(device, 5_000);
+  expect(screen.getByText(zh.failed.lost.title)).toBeTruthy();
+  expect(device.whistle.stop).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByTestId('dismiss-failure'));
+  expect(screen.getByText(zh.whistle.pin.title)).toBeTruthy();
 });
 
 it('sends a caller to closing when this phone cannot check the PIN', async () => {
@@ -199,6 +224,13 @@ it('says why the PIN was not changed', async () => {
   expect(onSave).toHaveBeenCalledWith('111222', '000000');
   expect(screen.getByText('没有更新')).toBeTruthy();
   expect(screen.getByText('现在的解除密码不对。')).toBeTruthy();
+});
+
+it('names every state of the position in both languages without sounding like success', () => {
+  for (const issue of [null, 'missing', 'unconfirmed', 'refused'] as const) {
+    expect(zh.active.locating(issue)).toMatch(/^求助已建立，附近通知尚未确认，正在尝试获取位置。/);
+    expect(strings.en.active.locating(issue)).toMatch(/^Your call is set up\. It is not confirmed that anyone nearby was notified\./);
+  }
 });
 
 it('has every text in every language', () => {

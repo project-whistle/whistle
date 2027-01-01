@@ -1,11 +1,12 @@
 import * as Crypto from 'expo-crypto';
 import { secureStore } from './adapters/secureStore';
+import { slowHash } from './adapters/slowHash';
 import { shareSheet } from './adapters/shareSheet';
 import { whistleSound } from './adapters/whistleSound';
 import type { SirenAdapter } from './adapters/types';
 import type { Transport } from './api/transport';
 import { buildServices, forgetPhone } from './core/buildServices';
-import { systemClock as clock } from './core/clock';
+import { systemClock } from './core/clock';
 import type { DevBackend } from './dev/DevBackend';
 import { devTools } from './devTools';
 import { simulatedContacts } from './mock/contacts';
@@ -18,11 +19,10 @@ export const store = secureStore;
 export const world: World = { scenario: 'responders', source: 'app' };
 
 const newId = () => Crypto.randomUUID();
-const digest = (text: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text);
-const recordings = new MockRecordings(clock, store);
+const recordings = new MockRecordings(systemClock, store);
 
 type Backend = { transport: Transport; backend: DevBackend };
-const mock = new MockBackend(clock, store, world, newId);
+const mock = new MockBackend(systemClock, store, world, newId);
 const inApp: Backend = { transport: mock, backend: mock };
 const onComputer: Backend | undefined = devTools?.createLocalBackend(newId);
 
@@ -34,6 +34,7 @@ export const backend = () => current().backend;
 
 export function createServices() {
   const { transport } = current();
+  const clock = devTools ? devTools.withWorldClock(systemClock, world) : systemClock;
   return buildServices({
     transport: devTools ? devTools.withFaults(transport, clock, world) : transport,
     phone: new SimulatedPhone(clock, () => world.scenario !== 'no_location'),
@@ -44,7 +45,7 @@ export function createServices() {
     contacts: simulatedContacts,
     share: shareSheet,
     recordings,
-    digest,
+    slowHash,
     newId,
   });
 }

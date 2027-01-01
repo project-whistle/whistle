@@ -1,0 +1,17 @@
+appId: dev.whistle.prototype
+name: First start in English, and a call that is still being sent, with every button on the screen
+---
+- launchApp: { clearState: true, clearKeychain: true }
+- tapOn: { id: language }
+- runFlow: { file: steps/tap.yaml, env: { ID: locale-en } }
+# No scrolling here: with the largest text the buttons have to stay on the screen too.
+- extendedWaitUntil: { visible: { id: welcome-start }, timeout: 5000 }
+- tapOn: { id: welcome-start }
+- tapOn: { id: sign-in }
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- runFlow: { file: steps/pin.yaml, env: { A: 1, B: 3, C: 5, D: 7, E: 9, F: 0 } }
+- extendedWaitUntil: { visible: { id: call-need_help }, timeout: 10000 }
+- runFlow: { file: steps/scenario.yaml, env: { NAME: offline } }
+- tapOn: { id: call-need_help }
+- extendedWaitUntil: { visible: { id: submitting }, timeout: 10000 }
+- assertVisible: { id: blow-whistle }

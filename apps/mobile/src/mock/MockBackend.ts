@@ -2,7 +2,7 @@ import type { KeyValueStore } from '../adapters/types';
 import type { HttpRequest, HttpResponse, Transport } from '../api/transport';
 import { wait, type Clock } from '../core/clock';
 import type { DevBackend } from '../dev/DevBackend';
-import type { Approach, CreateEvent, ExactLocation, FriendChange, Level, Mode, PinChange, Settings } from '../domain/types';
+import type { Approach, CreateEvent, FriendChange, Level, LocationSample, Mode, PinChange, Settings } from '../domain/types';
 import { accountOf } from './contacts';
 import {
   alertPosition,
@@ -24,16 +24,23 @@ type StoredEvent = {
   startedAt: number;
   /** When the first position came. null while there is none. */
   locatedAt: number | null;
+  /** When the newest position was measured, at the earliest. */
+  capturedAt: number | null;
   seq: number;
+  /** The newest request that changed the position. Repeating it changes nothing. */
+  lastUpdate?: string;
   /** Friends who were notified. */
   friends: number;
 };
 
-type LocationUpdate = { seq: number; location: ExactLocation };
+type PastEvent = Pick<StoredEvent, 'id' | 'key' | 'level' | 'startedAt'> & { endedAt: number };
+type LocationUpdate = { seq: number; location: LocationSample };
 
 type Data = {
   pin: string | null;
   event: StoredEvent | null;
+  /** The last few calls that were closed. */
+  past: PastEvent[];
   settings: Omit<Settings, 'has_disarm'>;
   friends: StoredFriend[];
   requests: StoredRequest[];
@@ -42,6 +49,9 @@ type Data = {
 
 const STORE_KEY = 'mock_backend_2';
 const LATENCY_MS = 350;
+const ANCHOR_MS = 60_000;
+/** A position older than this is not used. */
+const FRESH_MS = 60_000;
 const FRIEND_ARRIVES_S = 9;
 /** Invented people react to an invite after this long. */
 const REACTION_MS = 5_000;
@@ -49,6 +59,7 @@ const REACTION_MS = 5_000;
 const empty = (): Data => ({
   pin: null,
   event: null,
+  past: [],
   settings: { mode: 'B', friend_radius_mi: 5, silent: false, receive_alerts: true, version: 1 },
   friends: [],
   requests: [],
@@ -68,6 +79,8 @@ export class MockBackend implements Transport, DevBackend {
   private wrongPins: number[] = [];
   private alerts: StoredAlert[] = [];
   private presentUntil = 0;
+  /** When each time anchor was given out. */
+  private anchors = new Map<string, number>();
 
   constructor(
     private readonly clock: Clock,
@@ -143,6 +156,8 @@ export class MockBackend implements Transport, DevBackend {
         return this.changeSettings(request.body as { expected_version: number } & Partial<Settings>);
       case 'PUT /me/disarm':
         return this.setPin(request.body as PinChange);
+      case 'GET /location-clock':
+        return ok(this.giveAnchor());
       case 'GET /events/active':
         return ok(this.data.event && this.view(this.data.event));
       case 'POST /events':
@@ -160,19 +175,22 @@ export class MockBackend implements Transport, DevBackend {
     }
     if (method === 'PUT' && path.startsWith('/me/devices/')) return ok({ alerts_enabled: true });
     if (path.startsWith('/friends')) return this.friendsApi(method, path, request.body);
-    if (path.startsWith('/events/')) return this.eventApi(method, path, request.body);
+    if (path.startsWith('/events/')) return this.eventApi(method, path, request.body, idempotencyKey);
     return fail(404, 'NOT_FOUND');
   }
 
-  private async eventApi(method: string, path: string, body: unknown): Promise<HttpResponse> {
+  private async eventApi(method: string, path: string, body: unknown, key?: string): Promise<HttpResponse> {
     const [, , id, action] = path.split('/');
     const { event } = this.data;
     if (event && id === event.id) {
       if (method === 'GET' && !action) return ok(this.view(event));
-      if (method === 'PUT' && action === 'location') return this.updateLocation(event, body as LocationUpdate);
+      if (method === 'PUT' && action === 'location') return this.updateLocation(event, body as LocationUpdate, key!);
+      if (method === 'GET' && action === 'location') return ok(this.locationState(event));
       if (method === 'POST' && action === 'disarm') return this.disarm((body as { pin: string }).pin);
       return fail(404, 'NOT_FOUND');
     }
+    const past = this.data.past.find((other) => other.id === id);
+    if (past) return method === 'GET' && !action ? ok(pastView(past)) : fail(409, 'EVENT_ENDED');
     const alert = this.alerts.find((other) => other.id === id);
     if (!alert || !this.mayRead(alert)) return fail(404, 'NOT_FOUND');
     if (method === 'GET' && !action) return ok(this.alertView(alert));
@@ -208,22 +226,26 @@ export class MockBackend implements Transport, DevBackend {
   // This phone's own call for help
 
   private async create(input: CreateEvent, key: string): Promise<HttpResponse> {
-    const running = this.data.event;
-    const { settings, friends } = this.data;
+    const { event: running, past, settings, friends } = this.data;
+    if (input.location && !wellFormed(input.location)) return fail(400, 'INVALID_INPUT');
+    const closed = past.find((other) => other.key === key);
+    if (closed) return ok(pastView(closed));
     if (running) return running.key === key ? ok(this.view(running)) : fail(409, 'ACTIVE_EVENT_EXISTS');
     const asSaved =
       input.mode === settings.mode &&
       input.friend_radius_mi === settings.friend_radius_mi &&
       input.silent === settings.silent;
     if (!asSaved) return fail(400, 'INVALID_INPUT');
+    const capturedAt = input.location && this.capturedAt(input.location);
     const event: StoredEvent = {
       id: this.newId(),
       key,
       level: input.level,
       mode: input.mode,
       startedAt: this.clock.now(),
-      // A call counts whatever the phone's clock says. A position that seems old is left out.
-      locatedAt: input.location && this.isFresh(input.location) ? this.clock.now() : null,
+      // A call counts in any case. A position that may be old is left out.
+      locatedAt: capturedAt === null ? null : this.clock.now(),
+      capturedAt,
       seq: 0,
       friends: input.mode === 'B' ? 0 : friends.filter((f) => f.notify_on_my_whistle && !f.blocked).length,
     };
@@ -232,17 +254,44 @@ export class MockBackend implements Transport, DevBackend {
     return ok(this.view(event), 201);
   }
 
-  private isFresh({ captured_at }: ExactLocation): boolean {
-    const age = this.clock.now() - Date.parse(captured_at);
-    return age <= 60_000 && age >= -5_000;
+  /** Contains nothing about the phone. */
+  private giveAnchor() {
+    const now = this.clock.now();
+    for (const [anchor, at] of this.anchors) if (now - at > ANCHOR_MS) this.anchors.delete(anchor);
+    const time_anchor = `mock-anchor-${this.newId()}`;
+    this.anchors.set(time_anchor, now);
+    return { time_anchor, server_time: new Date(now).toISOString(), expires_in_ms: ANCHOR_MS };
   }
 
-  private async updateLocation(event: StoredEvent, { seq, location }: LocationUpdate): Promise<HttpResponse> {
-    if (!this.isFresh(location) || seq <= event.seq) return fail(409, 'STALE_LOCATION');
+  /**
+   * The position was measured after its anchor was given out, so it is no older than the anchor.
+   * Nobody knows how long the request took, so it counts as exactly that old. null when too old.
+   */
+  private capturedAt({ age_ms, time_anchor }: LocationSample): number | null {
+    const now = this.clock.now();
+    const given = this.anchors.get(time_anchor);
+    if (given === undefined) return null;
+    const age = Math.max(age_ms, now - given);
+    return age <= FRESH_MS ? now - age : null;
+  }
+
+  private locationState(event: StoredEvent) {
+    return { accepted_seq: event.seq, location_status: this.locationStatus(event) };
+  }
+
+  private async updateLocation(event: StoredEvent, update: LocationUpdate, key: string): Promise<HttpResponse> {
+    if (event.lastUpdate === key) return ok(this.locationState(event));
+    const { seq, location } = update;
+    if (!wellFormed(location) || !Number.isSafeInteger(seq) || seq < 1) return fail(400, 'INVALID_INPUT');
+    const capturedAt = this.capturedAt(location);
+    const newer = capturedAt !== null && seq === event.seq + 1 && capturedAt >= (event.capturedAt ?? 0);
+    if (!newer) return fail(409, 'STALE_LOCATION');
     event.seq = seq;
+    event.lastUpdate = key;
+    event.capturedAt = capturedAt;
     event.locatedAt ??= this.clock.now();
     await this.save();
-    return ok({ accepted_seq: seq });
+    return ok(this.locationState(event));
   }
 
   private async setPin(change: PinChange): Promise<HttpResponse> {
@@ -260,6 +309,11 @@ export class MockBackend implements Transport, DevBackend {
   private async disarm(pin: string): Promise<HttpResponse> {
     const refused = this.checkAttempt(pin === this.data.pin);
     if (refused) return refused;
+    const { event, past } = this.data;
+    if (event) {
+      const { id, key, level, startedAt } = event;
+      this.data.past = [...past.slice(-4), { id, key, level, startedAt, endedAt: this.clock.now() }];
+    }
     this.data.event = null;
     await this.save();
     return ok({ accepted: true });
@@ -312,7 +366,7 @@ export class MockBackend implements Transport, DevBackend {
       radius_mi: now.radius,
       responder_count: now.responders,
       viewer: 'owner',
-      location_status: event.locatedAt !== null ? 'fresh' : 'unavailable',
+      location_status: this.locationStatus(event),
       notification_state: !now.reachable ? 'unconfirmed' : now.sent ? 'accepted' : 'queued',
       upload_state: 'none',
       // Merged by direction, keeping the nearest distance.
@@ -324,6 +378,11 @@ export class MockBackend implements Transport, DevBackend {
         return groups;
       }, []),
     };
+  }
+
+  private locationStatus({ locatedAt, capturedAt }: StoredEvent) {
+    if (locatedAt === null) return 'unavailable';
+    return this.clock.now() - (capturedAt ?? locatedAt) <= FRESH_MS ? 'fresh' : 'stale';
   }
 
   // Other people's calls for help
@@ -462,6 +521,32 @@ export class MockBackend implements Transport, DevBackend {
 
   private save = () => this.store.set(STORE_KEY, JSON.stringify(this.data));
 }
+
+/** Structure only. Whether it is recent is another question. */
+const wellFormed = ({ lat, lng, accuracy_m, age_ms, time_anchor, ...rest }: LocationSample) =>
+  Object.keys(rest).length === 0 &&
+  Math.abs(lat) <= 90 &&
+  Math.abs(lng) <= 180 &&
+  accuracy_m > 0 &&
+  Number.isSafeInteger(age_ms) &&
+  age_ms >= 0 &&
+  age_ms <= FRESH_MS &&
+  typeof time_anchor === 'string';
+
+const pastView = ({ id, level, startedAt, endedAt }: PastEvent) => ({
+  id,
+  level,
+  status: 'ended',
+  started_at: new Date(startedAt).toISOString(),
+  ended_at: new Date(endedAt).toISOString(),
+  revision: 1_000,
+  radius_mi: null,
+  responder_count: 0,
+  viewer: 'owner',
+  location_status: 'unavailable',
+  notification_state: 'unconfirmed',
+  approach: [],
+});
 
 const ok = (data: unknown, status = 200): HttpResponse => ({ status, body: { data } });
 const page = (items: unknown[]) => ({ items, next_cursor: null });

@@ -9,6 +9,11 @@ const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 const miles = (n: number) => (n === 1 ? '1 mile' : `${n} miles`);
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const date = (time: number) => `${months[new Date(time).getMonth()]} ${new Date(time).getDate()}`;
+const locationIssues = {
+  missing: ' The phone has no position right now. It keeps trying.',
+  unconfirmed: ' Your location has not got through yet. It keeps trying.',
+  refused: ' The last location was not accepted, so the phone is measuring again.',
+};
 const problems = {
   offline: 'There is no connection right now.',
   timeout: 'It was sent, but no reply came back.',
@@ -64,8 +69,11 @@ export const en: Strings = {
   failed: {
     rejected: { title: 'Not sent', body: 'The service refused this call. Nobody was notified.' },
     expired: { title: 'Not sent', body: 'Too much time passed and this call expired. Send it again if you still need help.' },
-    unknown: { title: 'Not sure if it was sent', body: 'Two minutes passed without a confirmation. Assume nobody received it.' },
+    unknown: { title: 'Not sure if it was sent', body: 'There was no confirmation, so assume nobody received it. Trying on will not make a second call.' },
+    closed: { title: 'This call was closed', body: 'It did go out, and was closed with the PIN since. Send it again if you still need help.' },
+    lost: { title: 'This call cannot be found', body: 'It is not clear if it is still running, so assume nobody is coming. Send it again if you still need help.' },
     retry: 'Send again',
+    goOn: 'Keep trying',
     dismiss: 'Back to main screen',
   },
 
@@ -88,10 +96,9 @@ export const en: Strings = {
     friendsOnly: 'Friends only',
     locationFresh: 'Location is up to date',
     locationStale: 'Location is out of date',
-    locationMissing: 'Your location is not available, so people nearby cannot be notified yet.',
+    locating: (issue) =>
+      `Your call is set up. It is not confirmed that anyone nearby was notified. Trying to get your location.${issue ? locationIssues[issue] : ''}`,
     locationUnconfirmed: 'The newest location is not confirmed',
-    locationRefused: (nobody) =>
-      `Your location was not accepted. The time on this phone may be wrong. Set it automatically in the phone’s settings.${nobody ? ' Until then, people nearby cannot be notified.' : ''}`,
     siren: 'The whistle does not start by itself. Tap “Whistle” to be heard',
     recording: 'Recording: simulated, nothing is recorded',
     lost: (time) => `Connection lost. This is how things were at ${time}. Reconnecting.`,
@@ -119,6 +126,7 @@ export const en: Strings = {
     exactNote: 'Where they are now. Cleared when this ends.',
     friendNote: 'You are friends, so you can see the exact place.',
     noPosition: 'Their position is not coming through right now.',
+    checking: 'Checking their position again.',
     responded: (n) => (n === 0 ? 'No one has responded yet' : `${n} responded`),
     respondedNote: 'More people means more safety. Responding does not mean being there.',
     youResponded: 'Including you. Responding does not mean being there.',
@@ -163,7 +171,8 @@ export const en: Strings = {
     errors: {
       wrong: 'Wrong PIN. Try again',
       too_many: 'Too many tries. Wait one minute',
-      unconfirmed: 'No connection, so this is still on. Try again',
+      unconfirmed: 'No confirmation, so it is not clear if this was closed. Try again',
+      storage: 'The phone cannot save a PIN right now. Try again',
     },
   },
 
@@ -308,7 +317,7 @@ export const en: Strings = {
     stop: 'Whistle off',
     loud: 'It is loud. Tap again',
     listen: 'Listen',
-    pin: { title: 'Enter your PIN to stop the whistle', body: 'Only the whistle stops. The call for help goes on.', back: 'Go back, keep whistling', closeCall: 'This phone has not checked your PIN yet. Go back and tap “Stop calling”' },
+    pin: { title: 'Enter your PIN to stop the whistle', body: 'Only the whistle stops. The call for help goes on.', back: 'Go back, keep whistling', closeCall: 'This phone cannot check your PIN right now. Go back and tap “Stop calling”', unconfirmed: 'The PIN cannot be checked right now, so the whistle is still on. Try again when you are online, or turn it down with the side buttons' },
     sounds: {
       help_now: { name: 'Without a pause: help me now', note: 'Warns the attacker, and tells people nearby that you need help.', title: 'Help me now: whistle is on' },
       need_help: { name: 'One long blow every few seconds: I need help', note: 'Tells people nearby that you need help.', title: 'I need help: whistle is on' },
@@ -392,7 +401,8 @@ export const en: Strings = {
     reasons: {
       wrong: 'Your current PIN was wrong.',
       too_many: 'Too many tries. Wait one minute and try again.',
-      unconfirmed: 'No connection. Try again.',
+      unconfirmed: 'No confirmation, so it is not clear if it changed. Try again.',
+      storage: 'The phone cannot save a PIN right now, so nothing changed. Try again.',
     },
   },
 };
