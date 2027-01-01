@@ -488,7 +488,7 @@ describe('when things go wrong on the way to the backend', () => {
   }, 90_000);
 
   from02('forgets the position of a friend when blocked, when signed out and in the background', async () => {
-    const [me, friend] = [person(14), person(15)];
+    const [me, friend] = [person(10), person(13)];
     const { code } = await me.api.createInvite(newId());
     await friend.api.requestFriend(code, newId());
     const [request] = await me.api.getFriendRequests();
@@ -535,7 +535,7 @@ describe('when things go wrong on the way to the backend', () => {
   }, 90_000);
 
   from02('tells friends and strangers in mode AB, and nobody in mode A without friends', async () => {
-    const [caller, helper] = [person(4), person(6)];
+    const [caller, helper] = [person(9), person(6)];
     await helper.standAt(here);
     await caller.use('A');
     const alone = await caller.call('need_help', nearby);
