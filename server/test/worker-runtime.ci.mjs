@@ -1,10 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {Miniflare} from 'miniflare';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+import {readFileSync} from 'node:fs';
 import {mockAuth} from '../src/auth.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const worker=(entry)=>new Miniflare({modules:true,modulesRoot:root,scriptPath:fileURLToPath(new URL(entry,import.meta.url)),compatibilityDate:'2025-12-01',compatibilityFlags:['nodejs_compat'],host:'127.0.0.1',port:0,bindings:{WHISTLE_MODE:'mock',ENABLE_API:'1'}});
+const worker=(entry)=>{
+ const paths=entry.startsWith('./')?[entry,'../src/fetch-adapter.mjs','../src/auth.mjs']:[entry];
+ const modules=paths.map(p=>({type:'ESModule',path:fileURLToPath(new URL(p,import.meta.url)),contents:readFileSync(new URL(p,import.meta.url),'utf8')}));
+ return new Miniflare(convertV4MiniflareOptions({modules,modulesRoot:root,compatibilityDate:'2025-12-01',compatibilityFlags:['nodejs_compat'],host:'127.0.0.1',port:0,bindings:{WHISTLE_MODE:'mock',ENABLE_API:'1'}}));
+};
 test('native workerd default entrypoint remains locked',async t=>{
  const mf=worker('../src/fetch-adapter.mjs');t.after(()=>mf.dispose());
  for(const path of ['/v1/health','/v1/me','/v1/events','/'])for(const method of ['GET','POST','OPTIONS']){
