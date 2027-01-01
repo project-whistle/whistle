@@ -3,32 +3,29 @@ name: Friends only without friends, then invite, accept, mute, block, remove
 ---
 - runFlow: steps/fresh.yaml
 - tapOn: { id: tab-settings }
-- tapOn: { id: open-notify }
-- tapOn: { id: mode-A }
-- extendedWaitUntil: { visible: { id: notify-nobody }, timeout: 5000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: open-notify } }
+- runFlow: { file: steps/tap.yaml, env: { ID: mode-A } }
+- scrollUntilVisible: { element: { id: notify-nobody }, visibilityPercentage: 30, timeout: 30000 }
 - tapOn: { id: tab-whistle }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: { id: no-friends }, timeout: 10000 }
 - runFlow: steps/close.yaml
 - tapOn: { id: tab-settings }
-- tapOn: { id: open-friends }
-- tapOn: { id: add }
-- tapOn: { id: add-face-to-face }
-- extendedWaitUntil: { visible: { id: invite-code }, timeout: 5000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: open-friends } }
+- runFlow: { file: steps/tap.yaml, env: { ID: add } }
+- runFlow: { file: steps/tap.yaml, env: { ID: add-face-to-face } }
+- scrollUntilVisible: { element: { id: invite-code }, timeout: 30000 }
 - tapOn: { id: back }
 - tapOn: { id: back }
-- extendedWaitUntil: { visible: { id: accept-friend }, timeout: 20000 }
-- tapOn: { id: accept-friend }
+- runFlow: { file: steps/tap.yaml, env: { ID: accept-friend } }
 - extendedWaitUntil: { visible: { id: friend }, timeout: 10000 }
-- tapOn: { id: friend }
-- tapOn: { id: notify_on_my_whistle }
-- scrollUntilVisible: { element: { id: block }, centerElement: true }
-- tapOn: { id: block }
+- runFlow: { file: steps/tap.yaml, env: { ID: friend } }
+- runFlow: { file: steps/tap.yaml, env: { ID: notify_on_my_whistle } }
+- runFlow: { file: steps/tap.yaml, env: { ID: block } }
 - tapOn: { id: block-confirm }
-- extendedWaitUntil: { visible: { id: friend-blocked }, timeout: 5000 }
-- scrollUntilVisible: { element: { id: unblock }, centerElement: true }
-- tapOn: { id: unblock }
+- scrollUntilVisible: { element: { id: friend-blocked }, direction: UP, visibilityPercentage: 30, timeout: 30000 }
+- runFlow: { file: steps/tap.yaml, env: { ID: unblock } }
 - extendedWaitUntil: { visible: { id: remove-friend }, timeout: 5000 }
-- tapOn: { id: remove-friend }
+- runFlow: { file: steps/tap.yaml, env: { ID: remove-friend } }
 - tapOn: { id: remove-friend-confirm }
 - extendedWaitUntil: { visible: { id: friend-gone }, timeout: 5000 }

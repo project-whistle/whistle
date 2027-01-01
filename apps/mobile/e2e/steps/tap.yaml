@@ -1,0 +1,7 @@
+# Scrolls first: with large text most of a page is below the edge. Slowly, or it goes too far.
+appId: dev.whistle.prototype
+---
+- scrollUntilVisible: { element: { id: "${ID}" }, centerElement: true, speed: 10, timeout: 90000 }
+# A list that still moves would make the tap land elsewhere.
+- waitForAnimationToEnd
+- tapOn: { id: "${ID}" }

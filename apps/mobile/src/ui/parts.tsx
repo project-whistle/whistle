@@ -96,8 +96,22 @@ function useKeyboardOverlap(view: RefObject<ComponentRef<typeof View> | null>) {
 /**
  * Scrolls when large text needs it. `footer` stays at the thumb, above the keyboard. On its side a
  * phone has little height, so there the footer stands next to the content.
+ *
+ * A component that shows one page after another needs a `key` on them. Otherwise the second one
+ * starts where the first was scrolled to, and its title may be out of sight.
  */
-export function Page({ children, footer, centered }: { children: ReactNode; footer?: ReactNode; centered?: boolean }) {
+export function Page({
+  children,
+  footer,
+  centered,
+  roomToType,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+  centered?: boolean;
+  /** Hides the footer while the keyboard is up, so that large text leaves room for the results. */
+  roomToType?: boolean;
+}) {
   const view = useRef<ComponentRef<typeof View>>(null);
   const { overlap, measure } = useKeyboardOverlap(view);
   const landscape = useLandscape();
@@ -111,10 +125,13 @@ export function Page({ children, footer, centered }: { children: ReactNode; foot
         contentContainerStyle={[styles.pageContent, centered && styles.pageCentered]}
         alwaysBounceVertical={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         {children}
       </ScrollView>
-      {footer ? <View style={[styles.footer, landscape && styles.footerWide]}>{footer}</View> : null}
+      {footer && !(roomToType && overlap > 0) ? (
+        <View style={[styles.footer, landscape && styles.footerWide]}>{footer}</View>
+      ) : null}
     </View>
   );
 }

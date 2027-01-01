@@ -167,6 +167,7 @@ export function TextField({
       value={value}
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
+      maxFontSizeMultiplier={2}
       autoFocus={autoFocus}
       autoCorrect={false}
       autoComplete="off"

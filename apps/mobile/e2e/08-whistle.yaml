@@ -3,14 +3,12 @@ name: Listen to the whistles, turn one on while calling and one while answering,
 ---
 - runFlow: steps/fresh.yaml
 - tapOn: { id: tab-settings }
-- scrollUntilVisible: { element: { id: open-sound }, centerElement: true }
-- tapOn: { id: open-sound }
-- tapOn: { id: listen-help_now }
+- runFlow: { file: steps/tap.yaml, env: { ID: open-sound } }
+- runFlow: { file: steps/tap.yaml, env: { ID: listen-help_now } }
 - extendedWaitUntil: { visible: "关掉哨声", timeout: 5000 }
 - tapOn: "关掉哨声"
 - assertNotVisible: "关掉哨声"
-- scrollUntilVisible: { element: { id: listen-coming }, centerElement: true }
-- tapOn: { id: listen-coming }
+- runFlow: { file: steps/tap.yaml, env: { ID: listen-coming } }
 - extendedWaitUntil: { visible: "关掉哨声", timeout: 5000 }
 - assertNotVisible: ".*放不出哨声.*"
 # Leaving the page turns it off.

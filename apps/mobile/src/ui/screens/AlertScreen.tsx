@@ -26,6 +26,7 @@ export function AlertScreen({ open }: { open: OpenAlert }) {
   if (over) {
     return (
       <Page
+        key="over"
         centered
         footer={<Button label={t.common.done} onPress={() => alerts.close()} testID="alert-done" />}
       >

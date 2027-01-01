@@ -85,7 +85,7 @@ export function FriendScreen({ id, onClose }: { id: string; onClose: () => void 
   };
   if (!friend) {
     return (
-      <Page centered footer={<BackButton onPress={onClose} />}>
+      <Page key="gone" centered footer={<BackButton onPress={onClose} />}>
         <Badge icon="person" size={96} />
         <Txt center testID="friend-gone">{t.friends.gone}</Txt>
       </Page>

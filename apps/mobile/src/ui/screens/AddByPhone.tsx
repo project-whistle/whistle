@@ -68,10 +68,10 @@ export function ContactsScreen({ onDone, onClose }: Ends) {
     ({ name, phone }) => name.toLowerCase().includes(wanted) || (digits !== '' && phone.includes(digits)),
   );
   return (
-    <Page footer={<BackButton onPress={onClose} />}>
-      <Txt kind="title">{t.addFriend.contactsTitle}</Txt>
+    <Page roomToType footer={<BackButton onPress={onClose} />}>
+      {/* Makes room while searching, or the keyboard would cover what was found. */}
+      {wanted ? null : <Txt kind="title">{t.addFriend.contactsTitle}</Txt>}
       <TextField label={t.addFriend.search} hint={t.addFriend.search} value={query} onChange={setQuery} testID="contact-search" />
-      {/* Out of the way while searching, or the keyboard would cover what was found. */}
       {wanted ? null : <Txt kind="note">{t.addFriend.contactsNote}</Txt>}
       {found.length > 0 ? (
         <Panel>
@@ -104,7 +104,7 @@ function ConfirmNumber({ name, phone, onDone, onClose }: Partial<Contact> & { ph
 
   if (state === 'sent') {
     return (
-      <Page centered footer={<Button label={t.common.done} onPress={onDone} testID="contact-done" />}>
+      <Page key="sent" centered footer={<Button label={t.common.done} onPress={onDone} testID="contact-done" />}>
         <Txt kind="title" center testID="contact-sent">
           {t.addFriend.sent}
         </Txt>

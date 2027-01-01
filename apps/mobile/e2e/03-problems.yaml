@@ -14,7 +14,7 @@ name: No location, lost replies, refused, offline
 - runFlow: { file: steps/scenario.yaml, env: { NAME: rejected } }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: 没有发出去, timeout: 10000 }
-- tapOn: { id: dismiss-failure }
+- runFlow: { file: steps/tap.yaml, env: { ID: dismiss-failure } }
 - runFlow: { file: steps/scenario.yaml, env: { NAME: responders } }
 - tapOn: { id: call-need_help }
 - extendedWaitUntil: { visible: { id: active }, timeout: 10000 }
