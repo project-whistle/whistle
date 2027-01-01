@@ -1,0 +1,62 @@
+name: Whistle mock backend verification
+on:
+  push:
+    branches: [infra-006-b]
+    paths: ['server/**', '.github/workflows/whistle-mock-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-mock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: whistle_mock
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: PGlite mock API regressions
+        working-directory: server
+        run: npm ci && npm test
+      - name: Real PostgreSQL migrations, ACL, constraints and concurrent connections
+        working-directory: server
+        env:
+          PG_ID: ${{ job.services.postgres.id }}
+        run: bash test/postgres-ci.sh
+
+      - name: Application against separate PostgreSQL connections with restricted login
+        working-directory: server
+        env:
+          WHISTLE_CI_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts pg@8.16.3
+          node --test test/postgres-integration.ci.mjs
+      - name: Disposable PostgreSQL backup and restore (including budget and ACL)
+        working-directory: server
+        env:
+          PG_ID: ${{ job.services.postgres.id }}
+        run: bash test/postgres-backup-ci.sh
+  worker-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Local native workerd transport (no deployment)
+        working-directory: server
+        run: |
+          npm ci
+          npm install --save-exact workerd@1.20261217.1
+          npm audit --audit-level=high
+          node --test test/worker-runtime.ci.mjs
