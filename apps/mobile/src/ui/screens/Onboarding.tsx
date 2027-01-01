@@ -37,12 +37,8 @@ export function Onboarding({
     return (
       <Page
         key="welcome"
-        footer={
-          <>
-            <Txt center style={{ fontWeight: '600' }}>{t.not911}</Txt>
-            <Button label={t.welcome.start} onPress={() => setStep('sign_in')} testID="welcome-start" />
-          </>
-        }
+        notice={<Txt center style={{ fontWeight: '600' }}>{t.not911}</Txt>}
+        footer={<Button label={t.welcome.start} onPress={() => setStep('sign_in')} testID="welcome-start" />}
       >
         <LanguageButton onPress={() => setStep('language')} />
         <View style={{ alignItems: 'center' }}>

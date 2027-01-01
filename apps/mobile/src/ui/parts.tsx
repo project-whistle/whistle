@@ -103,11 +103,14 @@ function useKeyboardOverlap(view: RefObject<ComponentRef<typeof View> | null>) {
 export function Page({
   children,
   footer,
+  notice,
   centered,
   roomToType,
 }: {
   children: ReactNode;
   footer?: ReactNode;
+  /** Stands above the buttons. Large text would push them off the screen, so there it scrolls instead. */
+  notice?: ReactNode;
   centered?: boolean;
   /** Hides the footer while the keyboard is up, so that large text leaves room for the results. */
   roomToType?: boolean;
@@ -115,6 +118,7 @@ export function Page({
   const view = useRef<ComponentRef<typeof View>>(null);
   const { overlap, measure } = useKeyboardOverlap(view);
   const landscape = useLandscape();
+  const scrollNotice = useWindowDimensions().fontScale > 1.4;
   return (
     <View
       ref={view}
@@ -128,9 +132,13 @@ export function Page({
         keyboardDismissMode="on-drag"
       >
         {children}
+        {scrollNotice ? notice : null}
       </ScrollView>
       {footer && !(roomToType && overlap > 0) ? (
-        <View style={[styles.footer, landscape && styles.footerWide]}>{footer}</View>
+        <View style={[styles.footer, landscape && styles.footerWide]}>
+          {scrollNotice ? null : notice}
+          {footer}
+        </View>
       ) : null}
     </View>
   );
