@@ -57,5 +57,6 @@ jobs:
         working-directory: server
         run: |
           npm ci
-          npm install --no-save --package-lock=false miniflare@5.20261217.1
+          npm install --save-exact workerd@1.20261217.1
+          npm audit --audit-level=high
           node --test test/worker-runtime.ci.mjs

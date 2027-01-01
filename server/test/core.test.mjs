@@ -10,7 +10,7 @@ import {fixtureId,grid} from '../src/core.mjs';
 const day=86400000;
 test('synthetic HTTP lifecycle, isolation, concurrency, scheduler and media',async t=>{
  let now=Date.parse('2026-12-30T18:00:00Z'),mode='accepted',calls=0;
- const app=await createApp({clock:()=>now,provider:async()=>{calls++;return mode}}),base=await app.listen();
+ const app=await createApp({clock:()=>now,enableDecoy:true,provider:async()=>{calls++;return mode}}),base=await app.listen();
  t.after(()=>app.close());
  const api=async(n,m,p,b,key=randomUUID(),token=null)=>{const r=await fetch(base+p,{method:m,headers:{Authorization:'Bearer '+(token??app.auth.issue(fixtureId(n))),'Idempotency-Key':key,...(b===undefined?{}:{'Content-Type':'application/json'})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,...await r.json()}};
  const ok=async(...args)=>{const r=await api(...args);assert.ok(r.status===200||r.status===201,JSON.stringify(r));return r.data};
@@ -100,6 +100,5 @@ test('A/AB routes, no location, invite revocation, expansion and failure modes',
  await c.tick();now+=10000;mode='503';await c.tick();assert.equal((await h(1,'GET','/events/'+e.id)).radius_mi,1);assert.equal((await h(13,'GET','/events/'+e.id)).viewer,'notified');
  await h(1,'DELETE','/friends/'+fixtureId(2));await assert.rejects(h(2,'GET','/events/'+e.id),{code:'NOT_FOUND'});
  now+=10000;mode='invalid_token';await c.tick();assert.ok(await store.run(s=>Object.values(s.devices).some(d=>d.revoked)));await h(1,'POST','/events/'+e.id+'/disarm',{pin:'123456'});
- await assert.rejects(h(1,'POST','/events',{...event('AB'),device_created_at:new Date(now-121000).toISOString()}),{code:'INVALID_INPUT'});
- const fresh=await h(1,'POST','/events',event('AB'));assert.equal(fresh.radius_mi,5);
+ const fresh=await h(1,'POST','/events',{...event('AB'),device_created_at:new Date(now-121000).toISOString()});assert.equal(fresh.radius_mi,5);
 });

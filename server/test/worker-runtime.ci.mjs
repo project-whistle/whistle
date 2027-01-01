@@ -1,28 +1,51 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
-import {readFileSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:net';
+import {mkdtemp,writeFile,rm,copyFile,mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {mockAuth} from '../src/auth.mjs';
-const root=fileURLToPath(new URL('../',import.meta.url));
-const worker=(entry)=>{
- const paths=entry.startsWith('./')?[entry,'../src/fetch-adapter.mjs','../src/auth.mjs']:[entry];
- const modules=paths.map(p=>({type:'ESModule',path:fileURLToPath(new URL(p,import.meta.url)),contents:readFileSync(new URL(p,import.meta.url),'utf8')}));
- return new Miniflare(convertV4MiniflareOptions({modules,modulesRoot:root,compatibilityDate:'2025-12-01',compatibilityFlags:['nodejs_compat'],host:'127.0.0.1',port:0,bindings:{WHISTLE_MODE:'mock',ENABLE_API:'1'}}));
-};
+// Direct native workerd: no Miniflare dependency or outbound service binding.
+// Only a loopback HTTP listener with synthetic inputs. Never a deployment config.
+async function worker(t,fixture){
+ const dir=await mkdtemp(join(tmpdir(),'whistle-worker-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ for(const folder of ['src','test'])await mkdir(join(dir,folder));
+ for(const path of ['src/fetch-adapter.mjs','src/auth.mjs','test/worker-fixture.mjs'])
+  await copyFile(new URL('../'+path,import.meta.url),join(dir,path));
+ const paths=fixture?['test/worker-fixture.mjs','src/fetch-adapter.mjs','src/auth.mjs']:['src/fetch-adapter.mjs'];
+ const reserve=createServer();await new Promise((ok,no)=>{reserve.once('error',no);reserve.listen(0,'127.0.0.1',ok)});
+ const port=reserve.address().port;await new Promise(ok=>reserve.close(ok));
+ await writeFile(join(dir,'config.capnp'),`using Workerd = import "/workerd/workerd.capnp";
+ const config :Workerd.Config = (
+ services = [(name = "main", worker = (
+ compatibilityDate = "2025-12-01", compatibilityFlags = ["nodejs_compat"],
+ modules = [${paths.map(p=>`(name = "${p}", esModule = embed "${p}")`).join(',')}]
+ ))],
+ sockets = [(name = "http", address = "127.0.0.1:${port}", http = (), service = "main")]
+ );`);
+ const proc=spawn(process.env.WHISTLE_WORKERD_BIN||fileURLToPath(new URL('../node_modules/.bin/workerd',import.meta.url)),['serve',join(dir,'config.capnp')],{stdio:['ignore','ignore','pipe']});
+ let stderr='',exit=false;proc.stderr.on('data',d=>stderr=(stderr+d).slice(-4000));proc.on('exit',()=>exit=true);proc.on('error',e=>{stderr=e.code;exit=true});
+ t.after(async()=>{if(!exit){proc.kill();while(!exit)await delay(20)}});
+ const call=(path,init={})=>fetch('http://127.0.0.1:'+port+path,{...init,signal:AbortSignal.timeout(2000)});
+ for(let i=0;i<100;i++){if(exit)throw Error('workerd terminated: '+stderr);try{await call('/v1/health');return call}catch{await delay(50)}}
+ throw Error('workerd readiness timeout: '+stderr);
+}
 test('native workerd default entrypoint remains locked',async t=>{
- const mf=worker('../src/fetch-adapter.mjs');t.after(()=>mf.dispose());
+ const call=await worker(t,false);
  for(const path of ['/v1/health','/v1/me','/v1/events','/'])for(const method of ['GET','POST','OPTIONS']){
-  const r=await mf.dispatchFetch('https://example.invalid'+path,{method});
+  const r=await call(path,{method});
   assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'no-store');
   assert.equal((await r.json()).error.code,'TEMPORARILY_UNAVAILABLE');
  }
 });
 test('native workerd synthetic Fetch transport, crypto and body limits',async t=>{
- const mf=worker('./worker-fixture.mjs');t.after(()=>mf.dispose());
+ const fetch=await worker(t,true);
  const actor='20000000-0000-4000-8000-000000000001';
  const token=mockAuth('worker-fixture-only',()=>Date.parse('2026-12-30T20:00:00Z')).issue(actor);
- const call=(path,init={})=>mf.dispatchFetch('https://example.invalid/v1'+path,init);
+ const call=(path,init={})=>fetch('/v1'+path,init);
  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
  assert.equal((await call('/health')).status,200);
  assert.equal((await call('/me')).status,401);

@@ -4,9 +4,9 @@ import {pathToFileURL} from 'node:url';
 import {Store} from './store.mjs';
 import {Core,fixtureId} from './core.mjs';
 import {mockAuth} from './auth.mjs';
-export async function createApp({store,clock=Date.now,secret='synthetic-local-only',provider,quota}={}){
+export async function createApp({store,clock=Date.now,secret='synthetic-local-only',provider,quota,enableDecoy=false}={}){
  if(process.env.WHISTLE_MODE&&process.env.WHISTLE_MODE!=='mock')throw Error('Mock only');
- store??=await Store.open();const core=new Core(store,{clock,secret,provider,quota}),auth=mockAuth(secret,clock);
+ store??=await Store.open();const core=new Core(store,{clock,secret,provider,quota,enableDecoy}),auth=mockAuth(secret,clock);
  await core.seed();
  const server=createServer(async(req,res)=>{
   const trace=randomUUID();res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');res.setHeader('X-Content-Type-Options','nosniff');

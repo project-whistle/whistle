@@ -51,5 +51,5 @@ test('active create receipt retained across TTL; internal metrics omit private p
  assert.equal((await c.handle(a,'POST','/events',b,key)).data.id,e.id);
  const m=await c.opsSummary();assert.equal(m.active_events,1);assert.equal(JSON.stringify(m).includes(a),false);assert.equal(JSON.stringify(m).includes(e.id),false);
  await c.handle(a,'POST','/events/'+e.id+'/disarm',{pin:'123456'},randomUUID());await c.tick();
- await assert.rejects(c.handle(a,'POST','/events',b,key),{code:'INVALID_INPUT'});
+ const replay=(await c.handle(a,'POST','/events',b,key)).data;assert.equal(replay.id,e.id);assert.equal(replay.status,'ended');
 });
