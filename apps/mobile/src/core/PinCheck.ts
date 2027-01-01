@@ -23,11 +23,10 @@ export class PinCheck {
     await this.save({ salt, digest: await this.deps.digest(salt + pin), wrong: 0, until: 0 });
   }
 
-  /** null means right. */
-  async check(pin: string): Promise<PinError | null> {
+  /** null means right, `no_record` that this phone cannot tell. */
+  async check(pin: string): Promise<PinError | 'no_record' | null> {
     const saved = await this.read();
-    // Never seen on this phone: a whistle that nobody can stop would be worse.
-    if (!saved) return null;
+    if (!saved) return 'no_record';
     const now = this.deps.clock.now();
     if (now < saved.until) return 'too_many';
     if ((await this.deps.digest(saved.salt + pin)) === saved.digest) {

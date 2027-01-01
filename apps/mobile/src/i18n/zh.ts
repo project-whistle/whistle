@@ -17,6 +17,7 @@ const problems: Record<Problem, string> = {
   unavailable: '服务暂时没有回应。',
   busy: '服务正忙，要等一会儿。',
   bad_data: '收到的回复看不懂。',
+  contradiction: '服务说已经有一次求助，但还查不到。',
 };
 const failures: Record<FailReason, { title: string; body: string }> = {
   rejected: { title: '没有发出去', body: '服务拒绝了这次求助，没有人收到通知。' },
@@ -97,7 +98,10 @@ export const zh = {
     locationFresh: '位置已更新',
     locationStale: '位置不是最新的',
     locationMissing: '拿不到位置，暂时没法通知附近的人。',
-    siren: '自动响哨：模拟中，不会响。要出声请按“吹哨”',
+    locationUnconfirmed: '最新的位置还没有确认',
+    locationRefused: (nobody: boolean) =>
+      `位置没有被接受，可能是手机时间不准。请在手机设置里打开自动设置时间。${nobody ? '在这之前没法通知附近的人。' : ''}`,
+    siren: '哨声不会自动响。要出声请按“吹哨”',
     recording: '录音录像：模拟中，没有真的在录',
     lost: (time: string) => `连接断了。下面是 ${time} 的情况，正在重新连接。`,
     close: '关闭求助',
@@ -306,7 +310,7 @@ export const zh = {
     stop: '关掉哨声',
     loud: '会很响，再点一次',
     listen: '试听',
-    pin: { title: '输入解除密码，关掉哨声', body: '只关哨声，求助会继续。', back: '返回，继续响' },
+    pin: { title: '输入解除密码，关掉哨声', body: '只关哨声，求助会继续。', back: '返回，继续响', closeCall: '这部手机还没核对过密码。请返回，点“关闭求助”' },
     sounds: {
       help_now: { name: '一直响：快来救我', note: '警告侵犯者，也让附近的人知道你需要帮助。', title: '快来救我，哨声正在响' },
       need_help: { name: '隔几秒一长声：需要帮助', note: '让附近的人知道你需要帮助。', title: '需要帮助，哨声正在响' },

@@ -1,7 +1,7 @@
 /** What the simulated world does. Chosen in the developer panel. */
 export const scenarios = ['responders', 'nobody', 'no_location'] as const;
 /** Faults that are put in on purpose, in front of whichever backend is in use. */
-export const faults = ['offline', 'reply_lost', 'unavailable', 'rate_limited', 'rejected'] as const;
+export const faults = ['offline', 'reply_lost', 'unavailable', 'rate_limited', 'rejected', 'wrong_clock'] as const;
 
 export type Fault = (typeof faults)[number];
 export type Scenario = (typeof scenarios)[number] | Fault;

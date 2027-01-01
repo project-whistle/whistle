@@ -1,8 +1,11 @@
 import type { Level, OwnEvent } from '../domain/types';
 
-export type Problem = 'offline' | 'timeout' | 'unavailable' | 'busy' | 'bad_data';
+export type Problem = 'offline' | 'timeout' | 'unavailable' | 'busy' | 'bad_data' | 'contradiction';
 export type FailReason = 'rejected' | 'expired' | 'unknown';
 export type PinError = 'wrong' | 'too_many' | 'unconfirmed';
+
+/** Why the backend may not have the newest position. `refused`: it got one and did not want it. */
+export type LocationIssue = 'unconfirmed' | 'refused';
 
 export type Disarm =
   | { step: 'closed' }
@@ -15,7 +18,14 @@ export type HelpState =
   /** With a problem set, nobody knows yet whether the request arrived. */
   | { phase: 'submitting'; level: Level; problem: Problem | null }
   | { phase: 'failed'; level: Level; reason: FailReason }
-  | { phase: 'active'; event: OwnEvent; syncedAt: number; connected: boolean; disarm: Disarm };
+  | {
+      phase: 'active';
+      event: OwnEvent;
+      syncedAt: number;
+      connected: boolean;
+      locationIssue: LocationIssue | null;
+      disarm: Disarm;
+    };
 
 export type HelpAction =
   | { type: 'pressed'; level: Level; endsAt: number }
@@ -28,6 +38,7 @@ export type HelpAction =
   | { type: 'attached'; event: OwnEvent; at: number }
   | { type: 'synced'; event: OwnEvent; at: number }
   | { type: 'sync_lost' }
+  | { type: 'location_sent'; issue: LocationIssue | null }
   | { type: 'disarm_opened' }
   | { type: 'disarm_dismissed' }
   | { type: 'pin_submitted' }
@@ -63,6 +74,7 @@ export function reduceHelp(state: HelpState, action: HelpAction): HelpState {
             event: action.event,
             syncedAt: action.at,
             connected: true,
+            locationIssue: null,
             disarm: { step: 'closed' },
           }
         : state;
@@ -74,6 +86,10 @@ export function reduceHelp(state: HelpState, action: HelpAction): HelpState {
     }
     case 'sync_lost':
       return state.phase === 'active' && state.connected ? { ...state, connected: false } : state;
+    case 'location_sent':
+      return state.phase === 'active' && state.locationIssue !== action.issue
+        ? { ...state, locationIssue: action.issue }
+        : state;
     case 'disarm_opened':
       return state.phase === 'active' && state.disarm.step === 'closed'
         ? { ...state, disarm: { step: 'entering', error: null } }

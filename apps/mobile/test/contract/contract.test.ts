@@ -57,16 +57,26 @@ describe('calling for help', () => {
     await api.disarm(event.id, PIN, newId());
   });
 
-  // Also what happens to a phone whose clock is wrong by more than two minutes. The contract names
-  // 409 STALE_REQUEST for this, the backend answers 400.
-  it('refuses a call that seems too old', async () => {
-    const { api } = person(7);
-    const { mode, friend_radius_mi, silent } = await api.getSettings();
-    const device_created_at = new Date(Date.now() - 125_000).toISOString();
-    await expect(
-      api.createEvent({ level: 'help_now', mode, friend_radius_mi, silent, device_created_at, location: null }, newId()),
-    ).rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
-  });
+  it.each([-24 * 3600_000, -125_000, 125_000, 24 * 3600_000])(
+    'accepts a call from a phone whose clock is wrong by %d ms, but not its position',
+    async (wrongBy) => {
+      const { api } = person(7);
+      const { mode, friend_radius_mi, silent } = await api.getSettings();
+      const wrong = new Date(Date.now() + wrongBy).toISOString();
+      const location = { ...at(here), captured_at: wrong };
+      const body = { level: 'help_now' as const, mode, friend_radius_mi, silent, device_created_at: wrong, location };
+      const event = await api.createEvent(body, newId());
+      try {
+        expect(event).toMatchObject({ status: 'active', location_status: 'unavailable' });
+        await expect(api.updateLocation(event.id, 1, location, newId())).rejects.toMatchObject({
+          status: 409,
+          code: 'STALE_LOCATION',
+        });
+      } finally {
+        await api.disarm(event.id, PIN, newId());
+      }
+    },
+  );
 
   it('keeps the newest position when an older one arrives late', async () => {
     const [caller, helper] = [person(7), person(6)];
@@ -74,7 +84,10 @@ describe('calling for help', () => {
     expect(event.location_status).toBe('unavailable');
     await helper.standAt(here);
     await caller.api.updateLocation(event.id, 2, at(nearby), newId());
-    await caller.api.updateLocation(event.id, 1, at(here), newId()).catch(() => undefined);
+    await expect(caller.api.updateLocation(event.id, 1, at(here), newId())).rejects.toMatchObject({
+      status: 409,
+      code: 'STALE_LOCATION',
+    });
     await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
     expect((await helper.api.respond(event.id, null, newId())).exact).toMatchObject(nearby);
     await caller.api.disarm(event.id, PIN, newId());
@@ -101,6 +114,16 @@ describe('calling for help', () => {
       await expect(api.disarm(event.id, '000000', newId())).rejects.toMatchObject({ status: 403 });
     }
     await expect(api.disarm(event.id, PIN, newId())).rejects.toMatchObject({ status: 429, retryAfterS: 60 });
+  });
+
+  // How a phone that has never seen the PIN finds out whether it is the right one.
+  it('confirms a PIN that is set to itself, except during a call', async () => {
+    const { api, call } = person(7);
+    await expect(api.setPin({ current_pin: '000000', pin: '000000' }, newId())).rejects.toMatchObject({ status: 403 });
+    await api.setPin({ current_pin: PIN, pin: PIN }, newId());
+    const event = await call('need_help', null);
+    await expect(api.setPin({ current_pin: PIN, pin: PIN }, newId())).rejects.toMatchObject({ status: 409 });
+    await api.disarm(event.id, PIN, newId());
   });
 
   it('changes the PIN only with the current one', async () => {

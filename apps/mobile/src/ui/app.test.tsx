@@ -119,6 +119,35 @@ it('says that a missing location stops notifications', async () => {
   await pass(device, 5_000);
   expect(screen.getByText(zh.active.locationMissing)).toBeTruthy();
   expect(screen.queryByText(zh.active.noFriends)).toBeNull();
+  expect(screen.queryByText(zh.active.friendsOnly)).toBeNull();
+});
+
+it('names a wrong clock as the likely reason for a refused position', async () => {
+  const device = await open('wrong_clock');
+  await fireEvent.press(screen.getByText('快来救我'));
+  await pass(device, 5_000);
+  expect(screen.getByText(zh.active.locationRefused(true))).toBeTruthy();
+  device.world.scenario = 'responders';
+  await pass(device, 20_000);
+  expect(screen.queryByTestId('location-refused')).toBeNull();
+  expect(screen.getByText(zh.active.locationFresh)).toBeTruthy();
+  device.world.scenario = 'wrong_clock';
+  await pass(device, 20_000);
+  expect(screen.getByText(zh.active.locationRefused(false))).toBeTruthy();
+  expect(screen.getByText(zh.active.locationUnconfirmed)).toBeTruthy();
+});
+
+it('sends a caller to closing when this phone cannot check the PIN', async () => {
+  const device = await open();
+  device.store.values.delete('pin-check');
+  await fireEvent.press(screen.getByText('需要帮助'));
+  await pass(device, 5_000);
+  await fireEvent.press(screen.getByTestId('blow-whistle'));
+  await fireEvent.press(screen.getByTestId('stop-whistle'));
+  await type('111111');
+  await pass(device, 100);
+  expect(screen.getByText(zh.whistle.pin.closeCall)).toBeTruthy();
+  expect(device.whistle.stop).not.toHaveBeenCalled();
 });
 
 it('goes back to the main screen after the right PIN', async () => {

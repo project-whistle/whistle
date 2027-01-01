@@ -14,6 +14,7 @@ import { AlertsController } from './AlertsController';
 import type { Clock } from './clock';
 import { FriendsController } from './FriendsController';
 import { HelpController } from './HelpController';
+import { LocationSequence } from './LocationSequence';
 import { PinCheck } from './PinCheck';
 import { PresenceKeeper } from './PresenceKeeper';
 import { SettingsKeeper } from './SettingsKeeper';
@@ -38,11 +39,12 @@ export function buildServices({ transport, clock, store, phone, siren, whistle: 
   const api = createWhistleApi(transport);
   const settings = new SettingsKeeper({ api, clock, store, newId });
   const pin = new PinCheck({ clock, store, digest, newId });
-  const help = new HelpController({ api, settings, clock, location: phone, siren, pin, newId });
+  const sequence = new LocationSequence({ clock, store });
+  const help = new HelpController({ api, settings, clock, location: phone, siren, pin, sequence, newId });
   const alerts = new AlertsController({ api, clock, location: phone, navigation: phone, newId });
   const presence = new PresenceKeeper({ api, settings, clock, location: phone, store, newId });
   const friends = new FriendsController({ api, clock, newId });
-  const whistle = new WhistleController(sound, pin);
+  const whistle = new WhistleController(sound, pin, help.confirmPin);
   const running = [help, alerts, presence];
   let foreground = true;
   // Whoever whistles on the way there has the phone locked in a pocket. The app keeps running for the
@@ -92,5 +94,6 @@ export type Services = ReturnType<typeof buildServices>;
 
 /** What this phone itself remembers. */
 export async function forgetPhone(store: KeyValueStore, recordings: RecordingsAdapter): Promise<void> {
-  await Promise.all([recordings.reset(), SettingsKeeper.forget(store), PresenceKeeper.forget(store), PinCheck.forget(store)]);
+  const parts = [SettingsKeeper, PresenceKeeper, PinCheck, LocationSequence];
+  await Promise.all([recordings.reset(), ...parts.map((part) => part.forget(store))]);
 }

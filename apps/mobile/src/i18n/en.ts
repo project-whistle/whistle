@@ -15,6 +15,7 @@ const problems = {
   unavailable: 'The service is not answering right now.',
   busy: 'The service is busy and asked us to wait.',
   bad_data: 'The reply could not be read.',
+  contradiction: 'The service says you already have a call, but cannot find it yet.',
 };
 
 export const en: Strings = {
@@ -88,7 +89,10 @@ export const en: Strings = {
     locationFresh: 'Location is up to date',
     locationStale: 'Location is out of date',
     locationMissing: 'Your location is not available, so people nearby cannot be notified yet.',
-    siren: 'Automatic whistle: simulated, silent. Tap “Whistle” to be heard',
+    locationUnconfirmed: 'The newest location is not confirmed',
+    locationRefused: (nobody) =>
+      `Your location was not accepted. The time on this phone may be wrong. Set it automatically in the phone’s settings.${nobody ? ' Until then, people nearby cannot be notified.' : ''}`,
+    siren: 'The whistle does not start by itself. Tap “Whistle” to be heard',
     recording: 'Recording: simulated, nothing is recorded',
     lost: (time) => `Connection lost. This is how things were at ${time}. Reconnecting.`,
     close: 'Stop calling',
@@ -304,7 +308,7 @@ export const en: Strings = {
     stop: 'Whistle off',
     loud: 'It is loud. Tap again',
     listen: 'Listen',
-    pin: { title: 'Enter your PIN to stop the whistle', body: 'Only the whistle stops. The call for help goes on.', back: 'Go back, keep whistling' },
+    pin: { title: 'Enter your PIN to stop the whistle', body: 'Only the whistle stops. The call for help goes on.', back: 'Go back, keep whistling', closeCall: 'This phone has not checked your PIN yet. Go back and tap “Stop calling”' },
     sounds: {
       help_now: { name: 'Without a pause: help me now', note: 'Warns the attacker, and tells people nearby that you need help.', title: 'Help me now: whistle is on' },
       need_help: { name: 'One long blow every few seconds: I need help', note: 'Tells people nearby that you need help.', title: 'I need help: whistle is on' },

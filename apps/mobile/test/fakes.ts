@@ -16,9 +16,12 @@ const flush = async () => {
 /** Time only moves when a test says so. */
 export class FakeClock implements Clock {
   private time = Date.parse('2026-01-01T00:00:00Z');
+  /** How far the phone's time of day is off. Everybody else has the right time. */
+  wrongBy = 0;
   private timers: { due: number; run: () => void }[] = [];
 
-  now = () => this.time;
+  now = () => this.time + this.wrongBy;
+  elapsed = () => this.time;
 
   after = (ms: number, run: () => void) => {
     const timer = { due: this.time + ms, run };
@@ -65,7 +68,8 @@ export async function phone(start: Partial<World> = {}) {
   const store = new MemoryStore();
   let ids = 0;
   const newId = () => `id-${++ids}`;
-  const backend = new MockBackend(clock, store, world, newId);
+  const serverClock: Clock = { now: clock.elapsed, elapsed: clock.elapsed, after: clock.after };
+  const backend = new MockBackend(serverClock, store, world, newId);
   const requests: HttpRequest[] = [];
   const faults = new FaultTransport(backend, clock, world);
   const transport: Transport = {

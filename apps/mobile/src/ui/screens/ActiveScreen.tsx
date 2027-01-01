@@ -22,11 +22,11 @@ export function ActiveScreen({
   const t = useStrings();
   const landscape = useLandscape();
   const { width, height } = useWindowDimensions();
-  const { event, connected, syncedAt } = state;
+  const { event, connected, syncedAt, locationIssue } = state;
   const { responder_count: count, radius_mi: miles, location_status: location } = event;
   const headline = count > 0 ? t.active.responded(count) : t.active.nobody;
   const notified = event.notification_state === 'accepted';
-  // No range means friends only.
+  // No range means friends only, unless there is no position.
   const nobodyReachable =
     miles === null && location !== 'unavailable' && event.notification_state === 'unconfirmed';
   useAnnounce(headline);
@@ -50,7 +50,11 @@ export function ActiveScreen({
             {t.active.title(event.level)}
           </Txt>
           {connected ? null : <Message text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
-          {location === 'unavailable' ? <Message text={t.active.locationMissing} testID="no-location" /> : null}
+          {locationIssue === 'refused' ? (
+            <Message text={t.active.locationRefused(location === 'unavailable')} testID="location-refused" />
+          ) : location === 'unavailable' ? (
+            <Message text={t.active.locationMissing} testID="no-location" />
+          ) : null}
           {nobodyReachable ? <Message text={t.active.noFriends} testID="no-friends" /> : null}
           {landscape ? null : radar}
 
@@ -74,7 +78,8 @@ export function ActiveScreen({
             <Row icon="check" text={t.active.accepted} />
             <Row icon="bell" dim={!notified} text={t.active.notify[event.notification_state]} />
             {miles === null ? (
-              <Row icon="people" dim={!notified} text={t.active.friendsOnly} />
+              // Without a position there is no range either.
+              location === 'unavailable' ? null : <Row icon="people" dim={!notified} text={t.active.friendsOnly} />
             ) : (
               <Row
                 icon="people"
@@ -86,8 +91,14 @@ export function ActiveScreen({
             {location === 'unavailable' ? null : (
               <Row
                 icon="pin"
-                dim={location !== 'fresh'}
-                text={location === 'fresh' ? t.active.locationFresh : t.active.locationStale}
+                dim={location !== 'fresh' || locationIssue !== null}
+                text={
+                  location !== 'fresh'
+                    ? t.active.locationStale
+                    : locationIssue
+                      ? t.active.locationUnconfirmed
+                      : t.active.locationFresh
+                }
               />
             )}
             <Row icon="sound" dim text={t.active.siren} />

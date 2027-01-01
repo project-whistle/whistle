@@ -24,6 +24,11 @@ export class FaultTransport implements Transport {
       case 'rejected':
         if (!creating) break;
         return this.refuse(403, 'ACTION_DENIED');
+      case 'wrong_clock':
+        // What the backend does with positions that seem too old or from the future.
+        if (creating) return this.inner.send({ ...request, body: { ...(request.body as object), location: null } });
+        if (request.path.endsWith('/location')) return this.refuse(409, 'STALE_LOCATION');
+        break;
       case 'reply_lost':
         // The request arrives, but its answer does not. Two times, then all is well.
         if (!important || this.hits >= 2) break;

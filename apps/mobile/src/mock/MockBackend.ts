@@ -2,7 +2,7 @@ import type { KeyValueStore } from '../adapters/types';
 import type { HttpRequest, HttpResponse, Transport } from '../api/transport';
 import { wait, type Clock } from '../core/clock';
 import type { DevBackend } from '../dev/DevBackend';
-import type { Approach, CreateEvent, FriendChange, Level, Mode, PinChange, Settings } from '../domain/types';
+import type { Approach, CreateEvent, ExactLocation, FriendChange, Level, Mode, PinChange, Settings } from '../domain/types';
 import { accountOf } from './contacts';
 import {
   alertPosition,
@@ -22,10 +22,14 @@ type StoredEvent = {
   level: Level;
   mode: Mode;
   startedAt: number;
-  located: boolean;
+  /** When the first position came. null while there is none. */
+  locatedAt: number | null;
+  seq: number;
   /** Friends who were notified. */
   friends: number;
 };
+
+type LocationUpdate = { seq: number; location: ExactLocation };
 
 type Data = {
   pin: string | null;
@@ -165,7 +169,7 @@ export class MockBackend implements Transport, DevBackend {
     const { event } = this.data;
     if (event && id === event.id) {
       if (method === 'GET' && !action) return ok(this.view(event));
-      if (method === 'PUT' && action === 'location') return ok({ accepted_seq: 1 });
+      if (method === 'PUT' && action === 'location') return this.updateLocation(event, body as LocationUpdate);
       if (method === 'POST' && action === 'disarm') return this.disarm((body as { pin: string }).pin);
       return fail(404, 'NOT_FOUND');
     }
@@ -207,7 +211,6 @@ export class MockBackend implements Transport, DevBackend {
     const running = this.data.event;
     const { settings, friends } = this.data;
     if (running) return running.key === key ? ok(this.view(running)) : fail(409, 'ACTIVE_EVENT_EXISTS');
-    if (this.clock.now() - Date.parse(input.device_created_at) > 120_000) return fail(409, 'STALE_REQUEST');
     const asSaved =
       input.mode === settings.mode &&
       input.friend_radius_mi === settings.friend_radius_mi &&
@@ -219,12 +222,27 @@ export class MockBackend implements Transport, DevBackend {
       level: input.level,
       mode: input.mode,
       startedAt: this.clock.now(),
-      located: input.location !== null,
+      // A call counts whatever the phone's clock says. A position that seems old is left out.
+      locatedAt: input.location && this.isFresh(input.location) ? this.clock.now() : null,
+      seq: 0,
       friends: input.mode === 'B' ? 0 : friends.filter((f) => f.notify_on_my_whistle && !f.blocked).length,
     };
     this.data.event = event;
     await this.save();
     return ok(this.view(event), 201);
+  }
+
+  private isFresh({ captured_at }: ExactLocation): boolean {
+    const age = this.clock.now() - Date.parse(captured_at);
+    return age <= 60_000 && age >= -5_000;
+  }
+
+  private async updateLocation(event: StoredEvent, { seq, location }: LocationUpdate): Promise<HttpResponse> {
+    if (!this.isFresh(location) || seq <= event.seq) return fail(409, 'STALE_LOCATION');
+    event.seq = seq;
+    event.locatedAt ??= this.clock.now();
+    await this.save();
+    return ok({ accepted_seq: seq });
   }
 
   private async setPin(change: PinChange): Promise<HttpResponse> {
@@ -260,9 +278,9 @@ export class MockBackend implements Transport, DevBackend {
   }
 
   private progress(event: StoredEvent) {
-    const seconds = (this.clock.now() - event.startedAt) / 1000;
-    const nearby = event.located && event.mode !== 'A';
-    const friends = event.located ? event.friends : 0;
+    const seconds = (this.clock.now() - (event.locatedAt ?? event.startedAt)) / 1000;
+    const nearby = event.locatedAt !== null && event.mode !== 'A';
+    const friends = event.locatedAt !== null ? event.friends : 0;
     const coming = [
       ...(nearby ? strangers : []),
       ...(friends > 0 ? [{ afterS: FRIEND_ARRIVES_S, from: 'W', distance_mi: 0.5, count: friends } as const] : []),
@@ -294,7 +312,7 @@ export class MockBackend implements Transport, DevBackend {
       radius_mi: now.radius,
       responder_count: now.responders,
       viewer: 'owner',
-      location_status: event.located ? 'fresh' : 'unavailable',
+      location_status: event.locatedAt !== null ? 'fresh' : 'unavailable',
       notification_state: !now.reachable ? 'unconfirmed' : now.sent ? 'accepted' : 'queued',
       upload_state: 'none',
       // Merged by direction, keeping the nearest distance.

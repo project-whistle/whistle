@@ -1,5 +1,6 @@
 import config from '../../app.config';
 import { phone, PIN } from '../../test/fakes';
+import { PinCheck } from './PinCheck';
 import { codeFrom, inviteLink, SCHEME } from './inviteLink';
 
 it('sounds until the call is closed, also while the phone is locked, and touches no network', async () => {
@@ -33,6 +34,42 @@ it('limits guesses of the PIN, also across a restart', async () => {
   await device.settle(device.help.savePin('246802', PIN));
   expect(await guess(PIN)).toBe('wrong');
   expect(await guess('246802')).toBeNull();
+});
+
+describe('on a phone that has never checked the PIN', () => {
+  const start = async () => {
+    const device = await phone();
+    await PinCheck.forget(device.store);
+    const guess = (pin: string) => device.settle(device.services.whistle.stopWithPin(pin));
+    return { device, guess, sounding: () => device.services.whistle.getState().sounding !== null };
+  };
+
+  it('no PIN stops it during a call, but closing the call does', async () => {
+    const { device, guess, sounding } = await start();
+    await device.callForHelp();
+    await device.services.whistle.blow('help', 'need_help', 'on');
+    expect(await guess('000000')).toBe('close_call');
+    expect(await guess(PIN)).toBe('close_call');
+    expect(sounding()).toBe(true);
+    await device.enterPin(PIN);
+    expect(sounding()).toBe(false);
+    // Now this phone knows it.
+    expect(await guess('000000')).toBe('wrong');
+  });
+
+  it('the backend decides when no call is running', async () => {
+    const { device, guess, sounding } = await start();
+    device.world.scenario = 'rejected';
+    await device.callForHelp();
+    await device.services.whistle.blow('help', 'need_help', 'on');
+    device.world.scenario = 'offline';
+    expect(await guess(PIN)).toBe('unconfirmed');
+    device.world.scenario = 'rejected';
+    expect(await guess('000000')).toBe('wrong');
+    expect(sounding()).toBe(true);
+    expect(await guess(PIN)).toBeNull();
+    expect(sounding()).toBe(false);
+  });
 });
 
 it('of a helper stops when the call is over, even with the phone in a pocket', async () => {
