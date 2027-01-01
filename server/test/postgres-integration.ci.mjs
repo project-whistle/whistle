@@ -16,7 +16,7 @@ test('real PostgreSQL multi-connection Core integration, rollback, ACL and ledge
  await assert.rejects(p1.query('SELECT * FROM whistle.push_budget'),{code:'42501'});
  await assert.rejects(p1.query('SELECT whistle.lock_snapshot()'),{code:'42501'});
  let now=Date.parse('2026-12-30T20:00:00Z'),calls=0;
- const cfg={clock:()=>now,pushDailyGlobal:1,pushDailyPerOwner:1,provider:async()=>{calls++;return 'accepted'}};
+ const cfg={locationMode:'legacy',clock:()=>now,pushDailyGlobal:1,pushDailyPerOwner:1,provider:async()=>{calls++;return 'accepted'}};
  const c1=new Core(s1,cfg),c2=new Core(s2,cfg);await c1.seed(4);
  const h=(c,n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);
  for(let n=2;n<=4;n++){const d=randomUUID();await h(c1,n,'PUT','/me/devices/'+d,{platform:'mock',push_token:'ci-device-'+n,alerts_enabled:true});await h(c1,n,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)})}
@@ -31,4 +31,15 @@ test('real PostgreSQL multi-connection Core integration, rollback, ACL and ledge
  assert.equal(await s2.run((s,ledger)=>ledger.reserve(Math.floor(now/86400000)+1,fixtureId(1),1,1)),true);
  await h(c1,1,'POST','/events/'+eid+'/disarm',{pin:'123456'});
  assert.equal((await h(c2,2,'GET','/events/'+eid)).data.exact_location,null);
+ // Switch protocol only by constructing separate explicit mock cores; no deployed flag.
+ const relative1=new Core(s1,{...cfg,locationMode:'relative'}),relative2=new Core(s2,{...cfg,locationMode:'relative'});
+ const anchor=(await h(relative1,1,'GET','/location-clock')).data.time_anchor;
+ const next=(await h(relative2,1,'POST','/events',{...body,device_created_at:new Date(now+86400000).toISOString(),location:{lat:0,lng:0,accuracy_m:10,age_ms:0,time_anchor:anchor}})).data;
+ assert.equal(next.location_status,'fresh');
+ const sample={lat:0,lng:0,accuracy_m:10,age_ms:0,time_anchor:anchor},path='/events/'+next.id+'/location';
+ const competing=await Promise.allSettled([h(relative1,1,'PUT',path,{seq:1,location:sample}),h(relative2,1,'PUT',path,{seq:1,location:sample})]);
+ assert.equal(competing.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(competing.filter(x=>x.status==='rejected'&&x.reason.code==='STALE_LOCATION').length,1);
+ assert.equal((await h(relative2,1,'GET',path)).data.accepted_seq,1);
+ await h(relative1,1,'POST','/events/'+next.id+'/disarm',{pin:'123456'});
 });

@@ -26,7 +26,7 @@ test('typed ledger atomic debit, rollback, restart, UTC day rollover and ACL',as
 });
 test('same lease duplicate dispatch is suppressed; exhausted budget not false accepted',async t=>{
  const store=await Store.open();t.after(()=>store.close());let now=Date.parse('2026-12-30T20:00:00Z'),calls=0,release;
- const c=new Core(store,{clock:()=>now,pushDailyGlobal:1,pushDailyPerOwner:1,provider:async()=>{calls++;await new Promise(r=>release=r);return 'accepted'}});
+ const c=new Core(store,{locationMode:'legacy',clock:()=>now,pushDailyGlobal:1,pushDailyPerOwner:1,provider:async()=>{calls++;await new Promise(r=>release=r);return 'accepted'}});
  await c.seed(3);const h=(n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);
  for(let n=2;n<=3;n++){const d=randomUUID();await h(n,'PUT','/me/devices/'+d,{platform:'mock',push_token:'budget-'+n,alerts_enabled:true});await h(n,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)})}
  const e=(await h(1,'POST','/events',{level:'need_help',mode:'B',friend_radius_mi:5,silent:false,device_created_at:new Date(now).toISOString(),location:{lat:0,lng:0,accuracy_m:10,captured_at:new Date(now).toISOString()}})).data;
@@ -45,7 +45,7 @@ test('PostgreSQL adapter transaction protocol releases connection, rolls back ex
  assert.deepEqual(history.map(x=>x[0]),['BEGIN','ROLLBACK','release']);
 });
 test('active create receipt retained across TTL; internal metrics omit private payloads',async t=>{
- const store=await Store.open();t.after(()=>store.close());let now=Date.parse('2026-12-30T20:00:00Z');const c=new Core(store,{clock:()=>now});await c.seed(1);
+ const store=await Store.open();t.after(()=>store.close());let now=Date.parse('2026-12-30T20:00:00Z');const c=new Core(store,{locationMode:'legacy',clock:()=>now});await c.seed(1);
  const a=fixtureId(1),key=randomUUID(),b={level:'need_help',mode:'B',friend_radius_mi:5,silent:false,device_created_at:new Date(now).toISOString(),location:null};
  const e=(await c.handle(a,'POST','/events',b,key)).data;now+=49*3600000;await c.tick();
  assert.equal((await c.handle(a,'POST','/events',b,key)).data.id,e.id);

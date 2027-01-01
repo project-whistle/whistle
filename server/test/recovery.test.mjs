@@ -6,7 +6,7 @@ import {Core,fixtureId,grid} from '../src/core.mjs';
 test('cursor binding, expiry, concurrent claim, crash recovery, grant revoke, quota',async t=>{
  const store=await Store.open();t.after(()=>store.close());
  let now=Date.parse('2026-12-30T20:00:00Z'),calls=0,release;
- const c=new Core(store,{clock:()=>now,provider:async()=>{calls++;await new Promise(r=>release=r);return 'accepted'},quota:16});
+ const c=new Core(store,{locationMode:'legacy',clock:()=>now,provider:async()=>{calls++;await new Promise(r=>release=r);return 'accepted'},quota:16});
  await c.seed(2);
  const h=(n,m,p,b={},key=randomUUID(),opts={})=>c.handle(fixtureId(n),m,p,b,key,opts);
  await t.test('pagination and actor/path binding',async()=>{
@@ -48,7 +48,7 @@ test('synthetic logical backup restores verified media and pending outbox in ind
  assert.equal(await src.run(s=>s.parts.p.state),'verified');
 });
 test('same-key replay does not renew revoked device/presence or bypass friend block',async t=>{
- const store=await Store.open();t.after(()=>store.close());const c=new Core(store);await c.seed(2);
+ const store=await Store.open();t.after(()=>store.close());const c=new Core(store,{locationMode:'legacy'});await c.seed(2);
  const h=(n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);
  const d=randomUUID(),k=randomUUID(),b={platform:'mock',push_token:'only-mock',alerts_enabled:true};
  const first=await h(1,'PUT','/me/devices/'+d,b,k);assert.deepEqual((await h(1,'PUT','/me/devices/'+d,b,k)).data,first.data);

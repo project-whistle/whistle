@@ -10,7 +10,7 @@ import {fixtureId,grid} from '../src/core.mjs';
 const day=86400000;
 test('synthetic HTTP lifecycle, isolation, concurrency, scheduler and media',async t=>{
  let now=Date.parse('2026-12-30T18:00:00Z'),mode='accepted',calls=0;
- const app=await createApp({clock:()=>now,enableDecoy:true,provider:async()=>{calls++;return mode}}),base=await app.listen();
+ const app=await createApp({locationMode:'legacy',clock:()=>now,enableDecoy:true,provider:async()=>{calls++;return mode}}),base=await app.listen();
  t.after(()=>app.close());
  const api=async(n,m,p,b,key=randomUUID(),token=null)=>{const r=await fetch(base+p,{method:m,headers:{Authorization:'Bearer '+(token??app.auth.issue(fixtureId(n))),'Idempotency-Key':key,...(b===undefined?{}:{'Content-Type':'application/json'})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,...await r.json()}};
  const ok=async(...args)=>{const r=await api(...args);assert.ok(r.status===200||r.status===201,JSON.stringify(r));return r.data};
@@ -86,7 +86,7 @@ test('disk restart, idempotent migration and rollback',async()=>{
 });
 test('A/AB routes, no location, invite revocation, expansion and failure modes',async t=>{
  let now=Date.parse('2026-12-30T19:00:00Z'),mode='429';
- const store=await Store.open(),{Core}=await import('../src/core.mjs'),c=new Core(store,{clock:()=>now,provider:async()=>mode});t.after(()=>store.close());await c.seed(16);
+ const store=await Store.open(),{Core}=await import('../src/core.mjs'),c=new Core(store,{locationMode:'legacy',clock:()=>now,provider:async()=>mode});t.after(()=>store.close());await c.seed(16);
  const h=async(n,m,p,b={},key=randomUUID())=>{const r=await c.handle(fixtureId(n),m,p,b,key);assert.ok(r.status<300);return r.data};
  const location=()=>({lat:0,lng:0,accuracy_m:10,captured_at:new Date(now).toISOString()});
  const event=(mode,loc=location())=>({level:'need_help',mode,friend_radius_mi:5,device_created_at:new Date(now).toISOString(),location:loc,silent:false});

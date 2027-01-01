@@ -12,7 +12,13 @@ try {
   a=await p1.connect();b=await p2.connect();
   const identity=async c=>(await c.query('select current_user as actor, pg_backend_pid() as pid')).rows[0];
   const x=await identity(a),y=await identity(b);
-  assert.equal(x.actor,'whistle_pilot_login');assert.equal(y.actor,x.actor);assert.notEqual(x.pid,y.pid);
+  assert.equal(x.actor,'whistle_pilot_login');
+  for(const c of [a,b]){
+   const socket=c.connection.stream;
+   assert.equal(socket.encrypted,true);assert.equal(socket.authorized,true);
+   const {rows:[role]}=await c.query("select rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolinherit, rolconnlimit from pg_roles where rolname=current_user");
+   assert.deepEqual(role,{rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolreplication:false,rolbypassrls:false,rolinherit:false,rolconnlimit:2});
+  }assert.equal(y.actor,x.actor);assert.notEqual(x.pid,y.pid);
   for(const c of [a,b]){
    await assert.rejects(c.query('SELECT * FROM whistle.events LIMIT 1'),{code:'42501'});
    await assert.rejects(c.query('SELECT whistle.lock_snapshot()'),{code:'42501'});

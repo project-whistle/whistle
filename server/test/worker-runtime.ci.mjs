@@ -13,9 +13,9 @@ import {mockAuth} from '../src/auth.mjs';
 async function worker(t,fixture){
  const dir=await mkdtemp(join(tmpdir(),'whistle-worker-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  for(const folder of ['src','test'])await mkdir(join(dir,folder));
- for(const path of ['src/fetch-adapter.mjs','src/auth.mjs','test/worker-fixture.mjs'])
+ for(const path of ['src/fetch-adapter.mjs','src/auth.mjs','src/location-clock.mjs','test/worker-fixture.mjs'])
   await copyFile(new URL('../'+path,import.meta.url),join(dir,path));
- const paths=fixture?['test/worker-fixture.mjs','src/fetch-adapter.mjs','src/auth.mjs']:['src/fetch-adapter.mjs'];
+ const paths=fixture?['test/worker-fixture.mjs','src/fetch-adapter.mjs','src/auth.mjs','src/location-clock.mjs']:['src/fetch-adapter.mjs'];
  const reserve=createServer();await new Promise((ok,no)=>{reserve.once('error',no);reserve.listen(0,'127.0.0.1',ok)});
  const port=reserve.address().port;await new Promise(ok=>reserve.close(ok));
  await writeFile(join(dir,'config.capnp'),`using Workerd = import "/workerd/workerd.capnp";
@@ -35,7 +35,7 @@ async function worker(t,fixture){
 }
 test('native workerd default entrypoint remains locked',async t=>{
  const call=await worker(t,false);
- for(const path of ['/v1/health','/v1/me','/v1/events','/'])for(const method of ['GET','POST','OPTIONS']){
+ for(const path of ['/v1/health','/v1/me','/v1/events','/v1/location-clock','/'])for(const method of ['GET','POST','OPTIONS']){
   const r=await call(path,{method});
   assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'no-store');
   assert.equal((await r.json()).error.code,'TEMPORARILY_UNAVAILABLE');
@@ -54,4 +54,16 @@ test('native workerd synthetic Fetch transport, crypto and body limits',async t=
  assert.equal((await call('/events',{method:'POST',headers,body:'{'})).status,400);
  assert.equal((await call('/events',{method:'POST',headers,body:'x'.repeat(16385)})).status,413);
  const err=await call('/fail',{headers});assert.equal(err.status,503);assert.ok(!(await err.text()).includes('private-fixture-detail'));
+});
+
+test('native workerd relative clock crypto and cross-actor denial (isolated fixture only)',async t=>{
+ const call=await worker(t,true),clock=()=>Date.parse('2026-12-30T20:00:00Z');
+ const auth=mockAuth('worker-fixture-only',clock);
+ const headers=n=>({Authorization:'Bearer '+auth.issue('20000000-0000-4000-8000-00000000000'+n),'Content-Type':'application/json'});
+ assert.equal((await (await call('/v1/health')).json()).data.api_version,'0.2');
+ const r=await call('/v1/location-clock',{headers:headers(1)});assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');
+ const {time_anchor}= (await r.json()).data;
+ const body=JSON.stringify({time_anchor});
+ assert.equal((await call('/v1/fixture-location',{method:'POST',headers:headers(1),body})).status,200);
+ assert.equal((await call('/v1/fixture-location',{method:'POST',headers:headers(2),body})).status,409);
 });

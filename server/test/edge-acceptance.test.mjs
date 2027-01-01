@@ -4,7 +4,7 @@ import {randomUUID, createHash} from 'node:crypto';
 import {Store} from '../src/store.mjs';
 import {Core,fixtureId,grid} from '../src/core.mjs';
 
-const setup=async(t,n=6)=>{let now=Date.parse('2026-12-30T20:00:00Z');const store=await Store.open();t.after(()=>store.close());const c=new Core(store,{clock:()=>now});await c.seed(n);const h=(n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);const loc=()=>({lat:0,lng:0,accuracy_m:5,captured_at:new Date(now).toISOString()});const event=async()=> (await h(1,'POST','/events',{level:'need_help',mode:'B',friend_radius_mi:5,device_created_at:new Date(now).toISOString(),location:loc(),silent:false})).data;return {c,store,h,event,loc,advance:ms=>now+=ms}};
+const setup=async(t,n=6)=>{let now=Date.parse('2026-12-30T20:00:00Z');const store=await Store.open();t.after(()=>store.close());const c=new Core(store,{locationMode:'legacy',clock:()=>now});await c.seed(n);const h=(n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);const loc=()=>({lat:0,lng:0,accuracy_m:5,captured_at:new Date(now).toISOString()});const event=async()=> (await h(1,'POST','/events',{level:'need_help',mode:'B',friend_radius_mi:5,device_created_at:new Date(now).toISOString(),location:loc(),silent:false})).data;return {c,store,h,event,loc,advance:ms=>now+=ms}};
 
 test('disabled or invalidated device removes its presence immediately; re-enable needs new lease',async t=>{
  const {h,c,store}=await setup(t),ds=[];

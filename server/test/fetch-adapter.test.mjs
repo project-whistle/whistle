@@ -14,7 +14,7 @@ test('unconditionally locked Worker entrypoint; no health or business access, ev
 });
 test('Fetch transport synthetic integration: auth, event, replay, private scope and media',async t=>{
  const store=await Store.open();t.after(()=>store.close());const clock=()=>Date.parse('2026-12-30T20:00:00Z'),secret='fetch-test-only';
- const core=new Core(store,{clock,secret});await core.seed(2);const auth=mockAuth(secret,clock);
+ const core=new Core(store,{locationMode:'legacy',clock,secret});await core.seed(2);const auth=mockAuth(secret,clock);
  const fetch=createMockFetchHandler({core,auth});
  const call=async(path,{method='GET',actor=1,body,key=randomUUID(),headers={}}={})=>{
   const req=new Request('https://example.invalid/v1'+path,{method,headers:{...(actor?{Authorization:'Bearer '+auth.issue(fixtureId(actor))}:{}),'Idempotency-Key':key,...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},body:body===undefined?undefined:typeof body==='string'||Buffer.isBuffer(body)?body:JSON.stringify(body)});

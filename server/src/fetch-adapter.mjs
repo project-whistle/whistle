@@ -27,7 +27,7 @@ export function createMockFetchHandler({core,auth}){
       const url=new URL(request.url),method=request.method,path=url.pathname.slice(3);
       if(!url.pathname.startsWith('/v1/'))return error(404,'NOT_FOUND');
       if(request.url.length>2048)return error(400,'INVALID_INPUT');
-      if(method==='GET'&&path==='/health'&&!url.search)return json(200,{data:{status:'ok',api_version:'0.1',environment:'mock'}});
+      if(method==='GET'&&path==='/health'&&!url.search)return json(200,{data:{status:'ok',api_version:core.apiVersion??'0.1',environment:'mock'}});
       const authorization=request.headers.get('authorization')||'';
       const actor=authorization.startsWith('Bearer ')?auth.verify(authorization.slice(7)):null;
       if(!actor)return error(401,'AUTH_REQUIRED');

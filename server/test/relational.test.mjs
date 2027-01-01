@@ -9,7 +9,7 @@ const sql=async n=>readFile(new URL('../sql/'+n+'.sql',import.meta.url),'utf8');
 test('migration of populated old JSON state into canonical typed relations, FK and ACL rollback',async t=>{
  const db=new PGlite();await db.waitReady;const store=new Store(db);t.after(()=>store.close());
  for(const n of ['001','002','003'])await db.exec(await sql(n));
- let now=Date.parse('2026-12-30T20:00:00Z');const c=new Core(store,{clock:()=>now});await c.seed(2);
+ let now=Date.parse('2026-12-30T20:00:00Z');const c=new Core(store,{locationMode:'legacy',clock:()=>now});await c.seed(2);
  const h=(n,m,p,b={},key=randomUUID())=>c.handle(fixtureId(n),m,p,b,key);
  const d=randomUUID();await h(2,'PUT','/me/devices/'+d,{platform:'mock',push_token:'migration',alerts_enabled:true});await h(2,'PUT','/me/presence',{device_id:d,cell_id:grid(0,0)});
  const event=(await h(1,'POST','/events',{level:'need_help',mode:'B',friend_radius_mi:5,silent:false,device_created_at:new Date(now).toISOString(),location:{lat:0,lng:0,accuracy_m:10,captured_at:new Date(now).toISOString()}})).data;
@@ -41,14 +41,14 @@ test('malformed legacy row rejects migration atomically without deleting origina
 });
 test('physical PGlite synthetic backup restores typed state, budget ledger, RLS and RPC grants',async t=>{
  const source=await Store.open();t.after(()=>source.close());
- const c=new Core(source);await c.seed(1);
+ const c=new Core(source,{locationMode:'legacy'});await c.seed(1);
  const a=fixtureId(1),now=Date.now();
  const e=(await c.handle(a,'POST','/events',{level:'need_help',mode:'B',friend_radius_mi:5,silent:false,device_created_at:new Date(now).toISOString(),location:null},randomUUID())).data;
  const day=Math.floor(now/86400000);assert.equal(await source.run((_,l)=>l.reserve(day,a,1,1)),true);
  const archive=await source.db.dumpDataDir('gzip',true);
  assert.ok(archive.size>0);
  const db=new PGlite({loadDataDir:archive});await db.waitReady;const restored=new Store(db);t.after(()=>restored.close());
- const copy=new Core(restored);assert.equal((await copy.handle(a,'GET','/events/active')).data.id,e.id);
+ const copy=new Core(restored,{locationMode:'legacy'});assert.equal((await copy.handle(a,'GET','/events/active')).data.id,e.id);
  assert.equal(await restored.run((_,l)=>l.reserve(day,a,1,1)),false);
  await assert.rejects(db.transaction(async tx=>{await tx.exec('SET LOCAL ROLE whistle_runtime');await tx.query('select * from whistle.events')}));
  await assert.rejects(db.transaction(async tx=>{await tx.exec('SET LOCAL ROLE whistle_client');await tx.query('select whistle.lock_snapshot()')}));
