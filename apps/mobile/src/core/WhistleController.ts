@@ -15,7 +15,7 @@ export type WhistleState = {
   problem: { place: WhistlePlace; kind: 'quiet' | 'headphones' | 'failed' } | null;
 };
 
-/** `close_call`: this phone does not know the PIN yet, and only closing the call can check it. */
+/** `close_call`: this phone cannot check the PIN, and during a call only closing it can. */
 export type StopError = PinError | 'close_call';
 
 const QUIET_BELOW = 0.5;
@@ -60,7 +60,7 @@ export class WhistleController extends Store<WhistleState> {
   /** null means that the PIN was right and the whistle is off. The call goes on. */
   async stopWithPin(pin: string): Promise<StopError | null> {
     const checked = await this.pin.check(pin);
-    const error = checked === 'no_record' ? await this.askBackend(pin) : checked;
+    const error = checked === 'unavailable' ? await this.askBackend(pin) : checked;
     if (!error) this.leave('help');
     return error;
   }

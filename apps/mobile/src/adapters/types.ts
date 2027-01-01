@@ -1,4 +1,4 @@
-import type { ExactLocation, Level, OwnEvent, Point } from '../domain/types';
+import type { Level, OwnEvent, Point } from '../domain/types';
 
 /** Small, private, on-device storage. */
 export interface KeyValueStore {
@@ -7,10 +7,23 @@ export interface KeyValueStore {
   remove(key: string): Promise<void>;
 }
 
+/** A position that this phone measured itself. */
+export type Fix = Point & {
+  accuracy_m: number;
+  /**
+   * When it was measured, counted like `Clock.elapsed()`. null when the phone cannot tell, as with a
+   * position out of some cache. The moment it was handed over does not count.
+   */
+  takenAt: number | null;
+};
+
 export interface LocationAdapter {
-  /** null when the phone cannot give a position. */
-  current(): Promise<ExactLocation | null>;
+  /** Measures anew. null when the phone cannot give a position. */
+  current(): Promise<Fix | null>;
 }
+
+/** Turns a short secret into 64 hex digits, slowly on purpose, so that guessing takes long. */
+export type SlowHash = (secret: string, salt: string) => Promise<string>;
 
 /** Leads the person to a place. The real one would hand over to a map app. */
 export interface NavigationAdapter {

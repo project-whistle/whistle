@@ -1,10 +1,32 @@
-import { at, newId, person, PIN, startBackend, stopBackend, until } from './backend';
+import { newId, person, PIN, sleep, startBackend, stopBackend, until } from './backend';
+
+/** Positions are sent as in contract 0.2. An older backend cannot take them, so these tests wait for it. */
+const from02 = (globalThis as { API_VERSION?: string }).API_VERSION === '0.2' ? it : it.skip;
+const STALE = { status: 409, code: 'STALE_LOCATION' };
 
 const here = { lat: 0, lng: 0 };
 const nearby = { lat: 0.0042, lng: 0.0045 };
 
 beforeAll(startBackend);
 afterAll(stopBackend);
+
+// Whatever the backend makes of positions, a call for help has to come through.
+it('calls for help and closes the call again, also without a position', async () => {
+  const { launch } = person(12);
+  const app = launch(undefined, () => false);
+  try {
+    app.help.press('need_help');
+    const state = await until(app.help.getState, (now) => now.phase === 'active');
+    expect(state).toMatchObject({ event: { location_status: 'unavailable', notification_state: 'unconfirmed' } });
+    app.help.openDisarm();
+    await app.help.submitPin('000000');
+    expect(app.help.getState()).toMatchObject({ phase: 'active', disarm: { error: 'wrong' } });
+    await app.help.submitPin(PIN);
+    expect(app.help.getState().phase).toBe('idle');
+  } finally {
+    app.dispose();
+  }
+});
 
 describe('settings', () => {
   it('reads them, changes them, and refuses an outdated change', async () => {
@@ -57,43 +79,6 @@ describe('calling for help', () => {
     await api.disarm(event.id, PIN, newId());
   });
 
-  it.each([-24 * 3600_000, -125_000, 125_000, 24 * 3600_000])(
-    'accepts a call from a phone whose clock is wrong by %d ms, but not its position',
-    async (wrongBy) => {
-      const { api } = person(7);
-      const { mode, friend_radius_mi, silent } = await api.getSettings();
-      const wrong = new Date(Date.now() + wrongBy).toISOString();
-      const location = { ...at(here), captured_at: wrong };
-      const body = { level: 'help_now' as const, mode, friend_radius_mi, silent, device_created_at: wrong, location };
-      const event = await api.createEvent(body, newId());
-      try {
-        expect(event).toMatchObject({ status: 'active', location_status: 'unavailable' });
-        await expect(api.updateLocation(event.id, 1, location, newId())).rejects.toMatchObject({
-          status: 409,
-          code: 'STALE_LOCATION',
-        });
-      } finally {
-        await api.disarm(event.id, PIN, newId());
-      }
-    },
-  );
-
-  it('keeps the newest position when an older one arrives late', async () => {
-    const [caller, helper] = [person(7), person(6)];
-    const event = await caller.call('help_now', null);
-    expect(event.location_status).toBe('unavailable');
-    await helper.standAt(here);
-    await caller.api.updateLocation(event.id, 2, at(nearby), newId());
-    await expect(caller.api.updateLocation(event.id, 1, at(here), newId())).rejects.toMatchObject({
-      status: 409,
-      code: 'STALE_LOCATION',
-    });
-    await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
-    expect((await helper.api.respond(event.id, null, newId())).exact).toMatchObject(nearby);
-    await caller.api.disarm(event.id, PIN, newId());
-    await helper.api.leaveSquare(newId());
-  });
-
   it('refuses settings that differ from the saved ones', async () => {
     const { api } = person(2);
     const input = {
@@ -134,8 +119,156 @@ describe('calling for help', () => {
   });
 });
 
+describe('sending a position', () => {
+  const people = () => [person(7), person(6)] as const;
+
+  from02('gives out an anchor to people who are signed in, and only to them', async () => {
+    const before = Date.now();
+    const clock = await person(7).api.getLocationClock();
+    expect(clock).toMatchObject({ time_anchor: expect.any(String), expires_in_ms: 60_000 });
+    expect(Math.abs(clock.server_ms - before)).toBeLessThan(2_000);
+    await expect(person(7, 'nonsense').api.getLocationClock()).rejects.toMatchObject({ status: 401 });
+  });
+
+  from02('takes every age up to a minute, and refuses nonsense', async () => {
+    const { api, call, at } = person(7);
+    for (const age of [0, 60_000]) {
+      const event = await call('help_now', await at(here, age));
+      expect(event.status).toBe('active');
+      await api.disarm(event.id, PIN, newId());
+    }
+    for (const age of [-1, 0.5, 60_001, '1' as unknown as number]) {
+      await expect(call('help_now', await at(here, age))).rejects.toMatchObject({ status: 400 });
+    }
+    const old = { ...here, accuracy_m: 15, captured_at: new Date().toISOString(), time_anchor: '' };
+    await expect(call('help_now', old as never)).rejects.toMatchObject({ status: 400 });
+    expect(await api.getActiveEvent()).toBeNull();
+  });
+
+  from02.each(['somebody else', 'nobody'])('creates the call with an anchor of %s, without the position', async (whose) => {
+    const [caller, other] = people();
+    const good = await caller.at(here);
+    const { time_anchor } = whose === 'nobody' ? { time_anchor: `${good.time_anchor}x` } : await other.at(here);
+    const event = await caller.call('help_now', { ...good, time_anchor });
+    try {
+      expect(event).toMatchObject({
+        status: 'active',
+        location_status: 'unavailable',
+        notification_state: 'unconfirmed',
+      });
+      await expect(caller.api.updateLocation(event.id, 1, { ...good, time_anchor }, newId())).rejects.toMatchObject(STALE);
+      await caller.api.updateLocation(event.id, 2, await caller.at(here), newId());
+      expect(await caller.api.getEvent(event.id)).toMatchObject({ location_status: 'fresh' });
+    } finally {
+      await caller.api.disarm(event.id, PIN, newId());
+    }
+  });
+
+  from02('leaves out a position whose anchor ran out, and tells people once a good one comes', async () => {
+    const [caller, helper] = people();
+    const old = await caller.at(here);
+    await sleep(60_500);
+    const event = await caller.call('help_now', old);
+    expect(event).toMatchObject({ status: 'active', location_status: 'unavailable' });
+    await helper.standAt(here);
+    expect(await helper.api.getAlerts()).toHaveLength(0);
+    await caller.api.updateLocation(event.id, 1, await caller.at(nearby), newId());
+    const [alert] = await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
+    expect(alert!.id).toBe(event.id);
+    await expect(person(12).api.getAlert(event.id)).rejects.toMatchObject({ status: 404 });
+    await caller.api.disarm(event.id, PIN, newId());
+    await helper.api.leaveSquare(newId());
+  }, 120_000);
+
+  from02('keeps the newest of many that arrive in any order, and counts a repeated one once', async () => {
+    const [caller, helper] = people();
+    const event = await caller.call('help_now', null);
+    await helper.standAt(here);
+    const sample = await caller.at(nearby);
+    const key = newId();
+    await caller.api.updateLocation(event.id, 100, sample, key);
+    const { revision } = await caller.api.getEvent(event.id);
+    await caller.api.updateLocation(event.id, 100, sample, key);
+    expect((await caller.api.getEvent(event.id)).revision).toBe(revision);
+    await expect(caller.api.updateLocation(event.id, 99, await caller.at(here), newId())).rejects.toMatchObject(STALE);
+    const last = { lat: 0.0052, lng: 0.0045 };
+    const fresh = await caller.at(last);
+    await Promise.allSettled(
+      [105, 101, 110, 103].map((seq) =>
+        caller.api.updateLocation(event.id, seq, seq === 110 ? fresh : { ...fresh, ...here }, newId()),
+      ),
+    );
+    await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
+    expect((await helper.api.respond(event.id, null, newId())).exact).toMatchObject(last);
+    await caller.api.disarm(event.id, PIN, newId());
+    await helper.api.leaveSquare(newId());
+  });
+
+  from02.each([-24 * 3600_000, -121_000, 121_000, 24 * 3600_000])(
+    'reaches people nearby from a phone whose clock is wrong by %d ms',
+    async (wrongBy) => {
+      const [caller, helper] = people();
+      await helper.standAt(here);
+      const app = caller.launch(() => wrongBy);
+      try {
+        app.help.press('help_now');
+        await until(app.help.getState, (s) => s.phase === 'active' && s.event.location_status === 'fresh');
+        await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
+        app.help.openDisarm();
+        await app.help.submitPin(PIN);
+        expect(app.help.getState().phase).toBe('idle');
+      } finally {
+        app.dispose();
+        await helper.api.leaveSquare(newId());
+      }
+    },
+  );
+
+  from02('calls without a position first, and reaches people once the phone has one', async () => {
+    const [caller, helper] = people();
+    await helper.standAt(here);
+    let located = false;
+    const app = caller.launch(undefined, () => located);
+    try {
+      app.help.press('need_help');
+      const isMissing = () => {
+        const state = app.help.getState();
+        return state.phase === 'active' && state.locationIssue === 'missing';
+      };
+      await until(isMissing, Boolean);
+      expect(app.help.getState()).toMatchObject({
+        event: { location_status: 'unavailable', notification_state: 'unconfirmed' },
+      });
+      expect(await helper.api.getAlerts()).toHaveLength(0);
+      located = true;
+      await until(helper.api.getAlerts, (alerts) => alerts.length > 0);
+      app.help.openDisarm();
+      await app.help.submitPin(PIN);
+    } finally {
+      app.dispose();
+      await helper.api.leaveSquare(newId());
+    }
+  });
+});
+
+it('finds out on another phone that the call was closed', async () => {
+  const { api, launch, call } = person(7);
+  const app = launch(undefined, () => false);
+  try {
+    const event = await call('need_help', null);
+    app.setForeground(false);
+    app.setForeground(true);
+    await until(app.help.getState, (state) => state.phase === 'active');
+    await api.disarm(event.id, PIN, newId());
+    await expect(api.disarm(event.id, PIN, newId())).rejects.toMatchObject({ status: 409, code: 'EVENT_ENDED' });
+    await until(app.help.getState, (state) => state.phase === 'idle');
+  } finally {
+    app.dispose();
+  }
+});
+
 describe('answering a call', () => {
-  it('goes from a rough area to the exact place to nothing', async () => {
+  from02('goes from a rough area to the exact place to nothing', async () => {
     const [caller, helper] = [person(5), person(6)];
     await helper.standAt(here);
     const event = await caller.call('help_now', nearby);
@@ -155,7 +288,7 @@ describe('answering a call', () => {
     await caller.api.disarm(event.id, PIN, newId());
     expect(await helper.api.getAlerts()).toHaveLength(0);
     expect(await helper.api.getAlert(event.id)).toMatchObject({ status: 'ended', exact: null, approx: null });
-    await expect(person(7).api.getAlert(event.id)).rejects.toMatchObject({ status: 404 });
+    await expect(person(11).api.getAlert(event.id)).rejects.toMatchObject({ status: 404 });
   });
 
   it('counts people nearby only from five on, and nobody who left', async () => {
@@ -173,7 +306,7 @@ describe('answering a call', () => {
   });
 });
 
-it('makes friends, lets them see more, and cuts them off when blocked', async () => {
+from02('makes friends, lets them see more, and cuts them off when blocked', async () => {
   const [me, friend] = [person(14), person(15)];
   const { code } = await me.api.createInvite(newId());
   await friend.api.requestFriend(code, newId());
@@ -202,7 +335,7 @@ it('makes friends, lets them see more, and cuts them off when blocked', async ()
   expect(await me.api.getFriends()).toHaveLength(0);
 });
 
-it('runs the whole app logic: one phone calls, the other goes there', async () => {
+from02('runs the whole app logic: one phone calls, the other goes there', async () => {
   const [caller, helper] = [person(1), person(16)];
   const [mine, theirs] = [caller.launch(), helper.launch()];
   try {

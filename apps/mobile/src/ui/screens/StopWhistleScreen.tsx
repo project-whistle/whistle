@@ -10,12 +10,18 @@ export function StopWhistleScreen({ onBack }: { onBack: () => void }) {
   const t = useStrings();
   const { whistle } = useApp().services;
   const [state, setState] = useState<StopError | 'checking' | null>(null);
+  const messages = {
+    ...t.pin.errors,
+    checking: t.pin.checking,
+    close_call: t.whistle.pin.closeCall,
+    unconfirmed: t.whistle.pin.unconfirmed,
+  };
   return (
     <PinPad
       title={t.whistle.pin.title}
       body={t.whistle.pin.body}
       busy={state === 'checking'}
-      message={state === 'checking' ? t.pin.checking : state && (state === 'close_call' ? t.whistle.pin.closeCall : t.pin.errors[state])}
+      message={state && messages[state]}
       onDone={(pin) => {
         setState('checking');
         void whistle.stopWithPin(pin).then(setState);

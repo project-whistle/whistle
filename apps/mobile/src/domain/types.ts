@@ -1,4 +1,4 @@
-// Shapes used by the app, following the app API contract 0.1.
+// Shapes used by the app, following the app API contract 0.2 (candidate).
 
 export type Level = 'need_help' | 'help_now';
 export type Mode = 'A' | 'B' | 'AB';
@@ -7,12 +7,20 @@ export type Direction = (typeof directions)[number];
 export type NotificationState = 'queued' | 'partial' | 'accepted' | 'unconfirmed';
 export type LocationStatus = 'fresh' | 'stale' | 'unavailable';
 
-export type ExactLocation = {
+/**
+ * A position as it is sent. Its age comes from a clock that nobody can set, and the anchor from the
+ * backend limits how old the whole thing can be. The time of day on the phone plays no part.
+ */
+export type LocationSample = {
   lat: number;
   lng: number;
   accuracy_m: number;
-  captured_at: string;
+  age_ms: number;
+  time_anchor: string;
 };
+
+/** What the backend says about the time. An anchor is good for about a minute. */
+export type LocationClock = { time_anchor: string; server_ms: number; expires_in_ms: number };
 
 export type Approach = { from: Direction; distance_mi: number; count: number };
 
@@ -91,8 +99,9 @@ export type CreateEvent = {
   level: Level;
   mode: Mode;
   friend_radius_mi: number;
+  /** For looking into problems only. The backend goes by its own clock. */
   device_created_at: string;
-  location: ExactLocation | null;
+  location: LocationSample | null;
   silent: boolean;
 };
 

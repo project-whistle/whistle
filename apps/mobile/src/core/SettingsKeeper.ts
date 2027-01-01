@@ -22,12 +22,19 @@ export class SettingsKeeper extends Store<Settings | null> {
 
   async load(): Promise<Settings | null> {
     if (!this.getState()) await this.restore();
+    await this.reload();
+    return this.getState();
+  }
+
+  /** false when the backend did not answer, so that these may still be out of date. */
+  async reload(): Promise<boolean> {
     try {
       this.keep(await this.deps.api.getSettings());
+      return true;
     } catch (error) {
       actionError(error);
+      return false;
     }
-    return this.getState();
   }
 
   /** null means changed. */

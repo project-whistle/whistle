@@ -63,7 +63,7 @@ export function FailedScreen({
       centered
       footer={
         <>
-          <Button label={t.failed.retry} onPress={onRetry} testID="retry" />
+          <Button label={reason === 'unknown' ? t.failed.goOn : t.failed.retry} onPress={onRetry} testID="retry" />
           <WhistleBar sound={level} onSilence={onSilence} look="quiet">
             <Button fill look="quiet" label={t.failed.dismiss} onPress={onDismiss} testID="dismiss-failure" />
           </WhistleBar>

@@ -5,12 +5,12 @@ import { createHttpTransport } from '../../src/api/httpTransport';
 import type { HttpRequest, Transport } from '../../src/api/transport';
 import { createWhistleApi } from '../../src/api/WhistleApi';
 import { buildServices } from '../../src/core/buildServices';
-import { systemClock as clock } from '../../src/core/clock';
+import { systemClock } from '../../src/core/clock';
 import { mapSquare } from '../../src/core/geo';
-import type { ExactLocation, Level, Mode, Point } from '../../src/domain/types';
+import type { Level, LocationSample, Mode, Point } from '../../src/domain/types';
 import { MockRecordings } from '../../src/mock/MockRecordings';
 import { SimulatedPhone } from '../../src/mock/SimulatedPhone';
-import { MemoryStore } from '../fakes';
+import { MemoryStore, slowHash } from '../fakes';
 
 /** Not the port that developers use, so both can run at the same time. */
 const PORT = 8796;
@@ -78,18 +78,24 @@ export function person(number: number, token = issue(number)) {
     },
   };
   const api = createWhistleApi(transport);
+  /** A position that was measured right now. */
+  const at = async (place: Point, age_ms = 0): Promise<LocationSample> => {
+    const { time_anchor } = await api.getLocationClock();
+    return { ...place, accuracy_m: 15, age_ms, time_anchor };
+  };
   return {
     api,
     requests,
+    at,
     async standAt(place: Point) {
       const id = newId();
       await api.registerDevice(id, newId());
       await api.enterSquare(id, mapSquare(place), newId());
     },
     /** Asks for help the way the app does, with the saved settings. */
-    async call(level: Level, place: Point | null, key = newId()) {
+    async call(level: Level, place: Point | LocationSample | null, key = newId()) {
       const { mode, friend_radius_mi, silent } = await api.getSettings();
-      const location = place && at(place);
+      const location = place && ('time_anchor' in place ? place : await at(place));
       return api.createEvent(
         { level, mode, friend_radius_mi, silent, device_created_at: new Date().toISOString(), location },
         key,
@@ -99,20 +105,21 @@ export function person(number: number, token = issue(number)) {
       const { version } = await api.getSettings();
       return api.changeSettings(version, { mode }, newId());
     },
-    /** The whole app without its screens. */
-    launch() {
+    /** The whole app without its screens, on a phone whose time of day may be wrong. */
+    launch(wrongBy = () => 0, located = () => true) {
       const store = new MemoryStore();
+      const clock = { ...systemClock, now: () => systemClock.now() + wrongBy() };
       const services = buildServices({
         transport,
         clock,
         store,
-        phone: new SimulatedPhone(clock),
+        phone: new SimulatedPhone(clock, located),
         siren: { start: () => undefined, stop: () => undefined },
         whistle: { play: async () => ({ volume: 1, headphones: false }), stop: async () => undefined, onStopped: () => () => undefined },
         contacts: [],
         share: async () => false,
         recordings: new MockRecordings(clock, store),
-        digest: async (text) => text,
+        slowHash,
         newId,
       });
       services.start();
@@ -120,12 +127,6 @@ export function person(number: number, token = issue(number)) {
     },
   };
 }
-
-export const at = (place: Point): ExactLocation => ({
-  ...place,
-  accuracy_m: 15,
-  captured_at: new Date().toISOString(),
-});
 
 export async function until<T>(read: () => T | Promise<T>, right: (value: T) => boolean, ms = 20_000): Promise<T> {
   const end = Date.now() + ms;

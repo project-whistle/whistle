@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { KeyValueStore } from '../src/adapters/types';
 import type { HttpRequest, HttpResponse, Transport } from '../src/api/transport';
 import type { Clock } from '../src/core/clock';
@@ -59,6 +60,10 @@ export class MemoryStore implements KeyValueStore {
   remove = async (key: string) => void this.values.delete(key);
 }
 
+/** As long as the real one, but quick. */
+export const slowHash = async (secret: string, salt: string) =>
+  createHash('sha256').update(`${salt}:${secret}`).digest('hex');
+
 export const PIN = '135790';
 
 /** A phone with a mock backend. `relaunch` keeps storage and the backend, like a real restart. */
@@ -104,7 +109,7 @@ export async function phone(start: Partial<World> = {}) {
       contacts: simulatedContacts,
       share,
       recordings,
-      digest: async (text) => `digest of ${text}`,
+      slowHash,
       newId,
     });
     services.start();

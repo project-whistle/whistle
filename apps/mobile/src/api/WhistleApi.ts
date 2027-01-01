@@ -2,11 +2,12 @@ import type {
   Alert,
   CreateEvent,
   Direction,
-  ExactLocation,
   Friend,
   FriendChange,
   FriendRequest,
   Invite,
+  LocationClock,
+  LocationSample,
   Nearby,
   OwnEvent,
   PinChange,
@@ -19,6 +20,7 @@ import {
   asFriend,
   asFriendRequest,
   asInvite,
+  asLocationClock,
   asNearby,
   asOwnEvent,
   asPage,
@@ -54,7 +56,9 @@ export interface WhistleApi {
   getActiveEvent(): Promise<OwnEvent | null>;
   getEvent(id: string): Promise<OwnEvent>;
   createEvent(input: CreateEvent, key: string): Promise<OwnEvent>;
-  updateLocation(id: string, seq: number, location: ExactLocation, key: string): Promise<void>;
+  /** Contains no position. It is fetched before one is measured. */
+  getLocationClock(): Promise<LocationClock>;
+  updateLocation(id: string, seq: number, location: LocationSample, key: string): Promise<void>;
   disarm(id: string, pin: string, key: string): Promise<void>;
 
   getAlerts(): Promise<Alert[]>;
@@ -157,6 +161,10 @@ export function createWhistleApi(transport: Transport): WhistleApi {
     async createEvent(body, idempotencyKey) {
       const data = await call({ method: 'POST', path: '/events', body, idempotencyKey });
       return decode(() => asOwnEvent(data));
+    },
+    async getLocationClock() {
+      const data = await call({ method: 'GET', path: '/location-clock' });
+      return decode(() => asLocationClock(data));
     },
     async updateLocation(id, seq, location, idempotencyKey) {
       await call({

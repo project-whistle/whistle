@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { systemClock } from '../../core/clock';
 import type { Level } from '../../domain/types';
 import { useStrings } from '../../i18n';
 import { Orb } from '../Orb';
@@ -85,7 +86,8 @@ function Ring({ size, left, tint, children }: { size: number; left: number; tint
   );
 }
 
-const secondsUntil = (time: number) => Math.max(1, Math.ceil((time - Date.now()) / 1000));
+const secondsUntil = (time: number) =>
+  Math.min(SECONDS, Math.max(1, Math.ceil((time - systemClock.elapsed()) / 1000)));
 
 const styles = StyleSheet.create({
   screen: { flex: 1, padding: space.l, paddingBottom: space.m },

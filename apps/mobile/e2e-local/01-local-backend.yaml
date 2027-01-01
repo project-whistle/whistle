@@ -24,7 +24,7 @@ name: Against the backend on this computer (needs npm run backend)
 - tapOn: { id: blow-whistle }
 - tapOn: { id: stop-whistle }
 - runFlow: { file: ../e2e/steps/pin.yaml, env: { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 } }
-- extendedWaitUntil: { visible: ".*还没核对过密码.*", timeout: 5000 }
+- extendedWaitUntil: { visible: ".*核对不了密码.*", timeout: 5000 }
 - tapOn: { id: keep-whistling }
 - assertVisible: { id: stop-whistle }
 - tapOn: { id: close-help }

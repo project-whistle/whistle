@@ -5,6 +5,7 @@ import {
   type Friend,
   type FriendRequest,
   type Invite,
+  type LocationClock,
   type Nearby,
   type OwnEvent,
   type Point,
@@ -121,6 +122,15 @@ export function asAlert(value: unknown): Alert {
       viewer === 'friend' && from.friend_profile ? text(record(from.friend_profile), 'display_name') : null,
     approx: square && { ...asPoint(square), precision_m: number(square, 'precision_m', 0) },
     exact: mayKnow && from.exact_location ? asPoint(from.exact_location) : null,
+  };
+}
+
+export function asLocationClock(value: unknown): LocationClock {
+  const from = record(value);
+  return {
+    time_anchor: text(from, 'time_anchor'),
+    server_ms: Date.parse(time(from, 'server_time')),
+    expires_in_ms: count(from, 'expires_in_ms'),
   };
 }
 

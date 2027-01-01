@@ -1,7 +1,7 @@
 import type { Direction, Friend, Level, Mode } from '../domain/types';
 import type { WhistleSound } from '../adapters/types';
 import type { ActionError } from '../core/confirmed';
-import type { FailReason, PinError, Problem } from '../core/helpState';
+import type { FailReason, LocationIssue, PinError, Problem } from '../core/helpState';
 
 const directions: Record<Direction, string> = {
   N: '北边', NE: '东北边', E: '东边', SE: '东南边', S: '南边', SW: '西南边', W: '西边', NW: '西北边',
@@ -22,12 +22,21 @@ const problems: Record<Problem, string> = {
 const failures: Record<FailReason, { title: string; body: string }> = {
   rejected: { title: '没有发出去', body: '服务拒绝了这次求助，没有人收到通知。' },
   expired: { title: '没有发出去', body: '隔得太久，这次求助已经过期。还需要的话，请重新发出。' },
-  unknown: { title: '不确定有没有发出去', body: '试了两分钟，一直没有得到确认。请当作没有人收到。' },
+  unknown: { title: '不确定有没有发出去', body: '一直没有得到确认，请当作没有人收到。继续尝试不会变成两次求助。' },
+  closed: { title: '这次求助已经关闭', body: '它发出去过，后来有人用密码关闭了。还需要的话，请重新发出。' },
+  lost: { title: '查不到这次求助了', body: '不确定它是不是还在进行，请当作没有人会来。还需要的话，请重新发出。' },
 };
 const pinErrors: Record<PinError, string> = {
   wrong: '密码不对，再试一次',
   too_many: '试的次数太多，请等一分钟',
-  unconfirmed: '没有连上，还没关闭。请再试一次',
+  unconfirmed: '没有得到确认，不确定有没有关闭。请再试一次',
+  storage: '手机现在存不了密码，请再试一次',
+};
+/** Goes after `active.locating`. */
+const locationIssues: Record<LocationIssue, string> = {
+  missing: '手机暂时给不出位置，会一直重试。',
+  unconfirmed: '位置还没有送到，会一直重试。',
+  refused: '刚才的位置没有被接受，正在重新定位。',
 };
 const actionErrors: Record<ActionError, string> = {
   refused: '没有改成，请再试一次。',
@@ -76,7 +85,7 @@ export const zh = {
     unknownTitle: '还不知道有没有发出去',
     unknown: (problem: Problem) => `${problems[problem]}正在自动重试，不会重复求助。`,
   },
-  failed: { ...failures, retry: '再发一次', dismiss: '返回主界面' },
+  failed: { ...failures, retry: '再发一次', goOn: '继续尝试', dismiss: '返回主界面' },
 
   active: {
     title: (level: Level) => `求助进行中：${levels[level]}`,
@@ -97,10 +106,10 @@ export const zh = {
     friendsOnly: '只通知好友',
     locationFresh: '位置已更新',
     locationStale: '位置不是最新的',
-    locationMissing: '拿不到位置，暂时没法通知附近的人。',
+    /** Nobody can be notified without a position, so this never sounds like success. */
+    locating: (issue: LocationIssue | null) =>
+      `求助已建立，附近通知尚未确认，正在尝试获取位置。${issue ? locationIssues[issue] : ''}`,
     locationUnconfirmed: '最新的位置还没有确认',
-    locationRefused: (nobody: boolean) =>
-      `位置没有被接受，可能是手机时间不准。请在手机设置里打开自动设置时间。${nobody ? '在这之前没法通知附近的人。' : ''}`,
     siren: '哨声不会自动响。要出声请按“吹哨”',
     recording: '录音录像：模拟中，没有真的在录',
     lost: (time: string) => `连接断了。下面是 ${time} 的情况，正在重新连接。`,
@@ -128,6 +137,7 @@ export const zh = {
     exactNote: '这是对方最新的位置。结束后会马上清除。',
     friendNote: '你们是好友，所以能直接看到具体位置。',
     noPosition: '现在收不到对方的位置。',
+    checking: '正在重新确认对方的位置。',
     responded: (n: number) => (n === 0 ? '还没有人响应' : `已有 ${n} 人响应`),
     respondedNote: '人越多越安全。响应不等于已经到场。',
     youResponded: '包括你。响应不等于已经到场。',
@@ -310,7 +320,7 @@ export const zh = {
     stop: '关掉哨声',
     loud: '会很响，再点一次',
     listen: '试听',
-    pin: { title: '输入解除密码，关掉哨声', body: '只关哨声，求助会继续。', back: '返回，继续响', closeCall: '这部手机还没核对过密码。请返回，点“关闭求助”' },
+    pin: { title: '输入解除密码，关掉哨声', body: '只关哨声，求助会继续。', back: '返回，继续响', closeCall: '这部手机现在核对不了密码。请返回，点“关闭求助”', unconfirmed: '现在核对不了密码，哨声还在响。连上网再试，也可以用侧边按钮调低音量' },
     sounds: {
       help_now: { name: '一直响：快来救我', note: '警告侵犯者，也让附近的人知道你需要帮助。', title: '快来救我，哨声正在响' },
       need_help: { name: '隔几秒一长声：需要帮助', note: '让附近的人知道你需要帮助。', title: '需要帮助，哨声正在响' },
@@ -393,7 +403,8 @@ export const zh = {
     reasons: {
       wrong: '现在的解除密码不对。',
       too_many: '试的次数太多，请等一分钟再试。',
-      unconfirmed: '没有连上，请再试一次。',
+      unconfirmed: '没有得到确认，不确定有没有改成。请再试一次。',
+      storage: '手机现在存不了密码，所以没有改。请再试一次。',
     } as Record<PinError, string>,
   },
 };

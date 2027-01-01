@@ -50,10 +50,8 @@ export function ActiveScreen({
             {t.active.title(event.level)}
           </Txt>
           {connected ? null : <Message text={t.active.lost(clockTime(syncedAt))} testID="connection-lost" />}
-          {locationIssue === 'refused' ? (
-            <Message text={t.active.locationRefused(location === 'unavailable')} testID="location-refused" />
-          ) : location === 'unavailable' ? (
-            <Message text={t.active.locationMissing} testID="no-location" />
+          {location === 'unavailable' ? (
+            <Message text={t.active.locating(locationIssue)} testID="no-location" />
           ) : null}
           {nobodyReachable ? <Message text={t.active.noFriends} testID="no-friends" /> : null}
           {landscape ? null : radar}

@@ -1,11 +1,19 @@
 import type { Level, OwnEvent } from '../domain/types';
 
 export type Problem = 'offline' | 'timeout' | 'unavailable' | 'busy' | 'bad_data' | 'contradiction';
-export type FailReason = 'rejected' | 'expired' | 'unknown';
-export type PinError = 'wrong' | 'too_many' | 'unconfirmed';
+/**
+ * `unknown`: it may be running, and trying again repeats the same call. `closed`: it did arrive, and
+ * was closed with the PIN since. `lost`: it was running, and now the backend does not know it.
+ */
+export type FailReason = 'rejected' | 'expired' | 'unknown' | 'closed' | 'lost';
+/** `storage`: the phone cannot save anything, so nothing was changed. */
+export type PinError = 'wrong' | 'too_many' | 'unconfirmed' | 'storage';
 
-/** Why the backend may not have the newest position. `refused`: it got one and did not want it. */
-export type LocationIssue = 'unconfirmed' | 'refused';
+/**
+ * Why the backend may not have the newest position. `missing`: the phone has none. `refused`: the
+ * backend got one and did not want it.
+ */
+export type LocationIssue = 'missing' | 'unconfirmed' | 'refused';
 
 export type Disarm =
   | { step: 'closed' }
@@ -14,6 +22,7 @@ export type Disarm =
 
 export type HelpState =
   | { phase: 'idle' }
+  /** `endsAt` counts like `Clock.elapsed()`. */
   | { phase: 'countdown'; level: Level; endsAt: number }
   /** With a problem set, nobody knows yet whether the request arrived. */
   | { phase: 'submitting'; level: Level; problem: Problem | null }
@@ -38,6 +47,7 @@ export type HelpAction =
   | { type: 'attached'; event: OwnEvent; at: number }
   | { type: 'synced'; event: OwnEvent; at: number }
   | { type: 'sync_lost' }
+  | { type: 'event_lost' }
   | { type: 'location_sent'; issue: LocationIssue | null }
   | { type: 'disarm_opened' }
   | { type: 'disarm_dismissed' }
@@ -67,8 +77,12 @@ export function reduceHelp(state: HelpState, action: HelpAction): HelpState {
     case 'submit_again':
       return state.phase === 'failed' ? { phase: 'submitting', level: state.level, problem: null } : state;
     case 'attached':
-      if (action.event.status === 'ended') return state.phase === 'submitting' ? idle : state;
-      return state.phase === 'idle' || state.phase === 'submitting'
+      if (action.event.status === 'ended') {
+        return state.phase === 'submitting' ? { phase: 'failed', level: state.level, reason: 'closed' } : state;
+      }
+      return state.phase === 'idle' ||
+        state.phase === 'submitting' ||
+        (state.phase === 'active' && state.event.id !== action.event.id)
         ? {
             phase: 'active',
             event: action.event,
@@ -86,6 +100,8 @@ export function reduceHelp(state: HelpState, action: HelpAction): HelpState {
     }
     case 'sync_lost':
       return state.phase === 'active' && state.connected ? { ...state, connected: false } : state;
+    case 'event_lost':
+      return state.phase === 'active' ? { phase: 'failed', level: state.event.level, reason: 'lost' } : state;
     case 'location_sent':
       return state.phase === 'active' && state.locationIssue !== action.issue
         ? { ...state, locationIssue: action.issue }

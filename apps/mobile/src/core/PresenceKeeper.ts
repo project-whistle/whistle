@@ -1,6 +1,7 @@
 import type { KeyValueStore, LocationAdapter } from '../adapters/types';
 import { ApiError, type WhistleApi } from '../api/WhistleApi';
 import type { Clock } from './clock';
+import { freshFix } from './fix';
 import { mapSquare } from './geo';
 import type { SettingsKeeper } from './SettingsKeeper';
 
@@ -60,11 +61,11 @@ export class PresenceKeeper {
   private async beat(): Promise<void> {
     this.stopBeat?.();
     if (this.disposed || !this.foreground) return;
-    const { api, clock, location, newId } = this.deps;
+    const { api, clock, newId } = this.deps;
     try {
       const wanted = this.wanted();
       if (wanted) {
-        const here = await location.current();
+        const here = await freshFix(this.deps);
         if (here) {
           const id = await this.register();
           await api.enterSquare(id, mapSquare(here), newId());
